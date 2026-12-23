@@ -12,12 +12,14 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import asdict
 from datetime import UTC, date, datetime
+from math import log10
 from pathlib import Path
 from typing import Any
 
 import duckdb
 
 from precursor.adapters.nhtsa import SnapshotRegistry
+from precursor.bench import scoreboard
 from precursor.chains import explained_links, reported_links
 from precursor.config import Config
 from precursor.corpus import connect
@@ -30,12 +32,10 @@ from precursor.reader.run import Stage, load_decisions, load_details, load_readi
 from precursor.recognition import RecallMatch, load_matches
 from precursor.release.trust import measure
 from precursor.runs import code_version
-from precursor.signatures import Mechanism
+from precursor.signatures import Mechanism, load_taxonomy
 from precursor.stats.run import stats_path
 
 HERE = Path(__file__).parent
-MIN_REPORTS = 3
-MIN_MONTHS = 2
 SEVERITY = ("DEATH", "INJURY", "FIRE", "CRASH", "LOSS_OF_CONTROL", "STALL_IN_TRAFFIC", "NONE")
 
 
@@ -53,6 +53,9 @@ def build_release(config: Config, mechanisms: Iterable[Mechanism]) -> dict[str, 
         out.executescript((HERE / "schema.sql").read_text())
         for mechanism in mechanisms:
             summary[mechanism.id] = _Builder(config, ledger, out, mechanism).run()
+        _documents(ledger, out)
+        _definitions(out)
+        _benchmark(config, out)
         _rank(out)
         _meta(config, out)
         out.commit()
@@ -226,11 +229,11 @@ class _Builder:
         until = corrected or alone or "9999-12"
         in_time = [m for m in months if m <= until]
         codes = []
-        if len(in_time) < MIN_REPORTS:
+        if len(in_time) < self.config.statistics.min_incidents:
             codes.append("LOW_SUPPORT")
-        if len(set(in_time)) < MIN_MONTHS:
+        if len(set(in_time)) < self.config.statistics.min_months:
             codes.append("SINGLE_PERIOD")
-        if not (corrected or alone):
+        if lead[8] < -log10(self.config.statistics.alpha) or not (codes or corrected or alone):
             codes.append("EVIDENCE_BELOW_THRESHOLD")
         state = "ABSTAINED" if codes else "FLAGGED" if corrected else "WATCH"
 
@@ -241,9 +244,13 @@ class _Builder:
         recall = later[0] if later else None
         baselines = self._baselines(stats, signal_id, cohort_id, keys)
         details = [d for d in self.details.values() if d.incident_key in set(keys)]
-        links = [*reported_links(self.mechanism.function, details)]
+        links = reported_links(
+            self.mechanism.function, details, self.config.statistics.min_incidents
+        )
         functions = {self.mechanism.function, *(x.target for x in links)}
-        links += [e for e in explained_links(self.ledger) if e.source in functions]
+        links += [
+            e for e in explained_links(self.ledger, self.mechanism.id) if e.source in functions
+        ]
         _insert(
             self.out,
             "link",
@@ -504,6 +511,45 @@ class _Builder:
             count(DISTINCT make || family) FILTER (later_recall IS NOT NULL)
           FROM hypothesis WHERE corrected_month IS NOT NULL GROUP BY ALL ORDER BY ALL""").fetchall()
         _insert(self.out, "source_summary", ((m.id, *r) for r in flagged))
+
+
+def _documents(ledger: duckdb.DuckDBPyConnection, out: sqlite3.Connection) -> None:
+    """The full text of every recall a signal mentions."""
+    numbers = {n for (n,) in out.execute("SELECT number FROM event WHERE type = 'RECALL'")}
+    numbers |= {
+        json.loads(d)["number"]
+        for (d,) in out.execute("SELECT document FROM link WHERE document IS NOT NULL")
+    }
+    rows = ledger.execute(
+        """SELECT campaign, min(manufacturer), min(visible_from), max(potentially_affected),
+          min(defect), min(consequence), min(remedy)
+        FROM recall WHERE campaign IN (SELECT unnest(?)) GROUP BY 1 ORDER BY 1""",
+        [sorted(numbers)],
+    ).fetchall()
+    for number, maker, visible, affected, *texts in rows:
+        shown = [redact(t or "") for t in texts]
+        digest = hashlib.sha256("\n".join(shown).encode()).hexdigest()
+        _insert(out, "document", [(number, maker, _day(visible), affected, *shown, digest)])
+
+
+def _definitions(out: sqlite3.Connection) -> None:
+    """Categories and studied mechanisms, indexed so plain words can find them."""
+    for axis, content in load_taxonomy().axes.items():
+        for node, entry in content.nodes.items():
+            row = (axis, node, entry.definition, entry.includes, entry.excludes)
+            _insert(out, "taxonomy", [row])
+            text = " ".join([node.replace("_", " "), entry.definition, entry.includes or ""])
+            _insert(out, "definition_text", [(axis, node, text)])
+    for name, title, definition, includes in out.execute(
+        "SELECT id, title, definition, includes FROM mechanism ORDER BY id"
+    ).fetchall():
+        text = " ".join([title, definition, *json.loads(includes)])
+        _insert(out, "definition_text", [("MECHANISM", name, text)])
+
+
+def _benchmark(config: Config, out: sqlite3.Connection) -> None:
+    for position, row in enumerate(scoreboard(config), 1):
+        _insert(out, "benchmark_case", [(position, row["action_number"], json.dumps(row))])
 
 
 def _rank(out: sqlite3.Connection) -> None:

@@ -17,8 +17,6 @@ import yaml
 from precursor.config import ROOT
 from precursor.reader.detail import NONE, Detail
 
-MIN_INCIDENTS = 3
-
 
 @dataclass(frozen=True)
 class Document:
@@ -38,7 +36,7 @@ class Link:
     document: Document | None = None
 
 
-def reported_links(anchor: str, details: Iterable[Detail]) -> list[Link]:
+def reported_links(anchor: str, details: Iterable[Detail], minimum: int) -> list[Link]:
     """Links between the mechanism's own function and everything else its complaints report."""
     together: Mapping[str, set[str]] = defaultdict(set)
     ordered: Mapping[tuple[str, str], set[str]] = defaultdict(set)
@@ -54,7 +52,7 @@ def reported_links(anchor: str, details: Iterable[Detail]) -> list[Link]:
                     ordered[(first, second)].add(detail.incident_key)
 
     def link(kind: str, source: str, target: str, keys: set[str]) -> Link:
-        status = "ACTIVE" if len(keys) >= MIN_INCIDENTS else "REJECTED_UNSUPPORTED"
+        status = "ACTIVE" if len(keys) >= minimum else "REJECTED_UNSUPPORTED"
         return Link(kind, source, target, tuple(sorted(keys)), status)
 
     links = [link("CO_REPORTED", anchor, other, keys) for other, keys in together.items()]
@@ -66,11 +64,11 @@ def reported_links(anchor: str, details: Iterable[Detail]) -> list[Link]:
     return sorted(links, key=lambda x: (x.type, -len(x.incidents), x.source, x.target))
 
 
-def explained_links(con: duckdb.DuckDBPyConnection) -> list[Link]:
+def explained_links(con: duckdb.DuckDBPyConnection, mechanism_id: str) -> list[Link]:
     """Links stated in official recall texts. Every quote must be in the stored record."""
-    listed = yaml.safe_load((ROOT / "refs" / "explanations.yaml").read_text())["explanations"]
+    listed = yaml.safe_load((ROOT / "refs" / "explanations.yaml").read_text())
     links = []
-    for entry in listed:
+    for entry in listed.get(mechanism_id, []):
         row = con.execute(
             "SELECT min(visible_from), bool_and(contains(concat_ws(' ', defect, consequence), ?))"
             " FROM recall WHERE campaign = ?",

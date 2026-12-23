@@ -1,7 +1,6 @@
 # Engineering links stated in official documents. Each quote is checked against the stored record.
 # These explain a link. They are not evidence that owners reported it, and never count as such.
-version: 1
-explanations:
+key-contact-shutoff:
   - source: IGNITION_KEY_CONTROL
     target: PROPULSION
     recall: 14V047000

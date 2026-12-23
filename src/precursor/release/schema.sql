@@ -42,6 +42,14 @@ CREATE TABLE event(
 CREATE TABLE statement(
   signal_id TEXT, section TEXT, position INTEGER, text TEXT, refs TEXT);
 CREATE TABLE trust(mechanism_id TEXT, key TEXT, value TEXT, PRIMARY KEY(mechanism_id, key));
+CREATE TABLE document(
+  number TEXT PRIMARY KEY, manufacturer TEXT, visible_from TEXT, affected INTEGER, defect TEXT,
+  consequence TEXT, remedy TEXT, text_sha256 TEXT) WITHOUT ROWID;
+CREATE TABLE taxonomy(
+  axis TEXT, node TEXT, definition TEXT, covers TEXT, leaves_out TEXT, PRIMARY KEY(axis, node));
+CREATE VIRTUAL TABLE definition_text USING fts5(
+  kind UNINDEXED, id UNINDEXED, text, tokenize='porter unicode61');
+CREATE TABLE benchmark_case(position INTEGER PRIMARY KEY, action_number TEXT, result TEXT);
 CREATE INDEX look_by_cohort ON look(signal_id, cohort_id, month);
 CREATE INDEX decision_by_signal ON decision(signal_id, outcome);
 CREATE INDEX span_by_complaint ON span(complaint_key, mechanism_id);
