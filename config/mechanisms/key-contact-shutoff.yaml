@@ -1,0 +1,31 @@
+id: key-contact-shutoff
+version: 1
+title: Contact with the key or ignition turns the vehicle off
+fixed_on: 2026-12-24
+author: Precursor team
+origin: >-
+  Written with hindsight. The team knew how the Jeep and GM cases ended before writing it,
+  so results for those vehicles are a retrospective test, not a detection.
+function: PROPULSION
+mode: LOSS
+condition: KEY_OR_KEYCHAIN_CONTACT
+definition: >-
+  While the vehicle is running, something touches, bumps, pulls or jars the key, key ring,
+  key fob or ignition switch, and the engine or the whole vehicle shuts off.
+includes:
+  - A knee, leg or hand touches the key, key ring, fob or ignition, and the vehicle shuts off.
+  - The weight or movement of a key ring turns the ignition out of the run position, and the vehicle shuts off.
+  - The ignition slips out of the run position because of a bump or jolt, and the vehicle shuts off.
+excludes:
+  - The vehicle stalls and nothing is said about contact with, or movement of, the key or ignition.
+  - The owner says only that a dealer or recall blamed the ignition switch, with no contact or movement described.
+  - The driver turns the key on purpose, for example to restart after a stall.
+  - The key sticks, breaks, or cannot be turned or removed.
+  - The owner says that contact with the key did not cause it.
+filter:
+  any_word_starting_with: [KNEE, KEY, IGNITION]
+scope:
+  visible_from: 2003-01-01
+  visible_to: 2014-02-09    # the day before GM's recall reached NHTSA
+  model_years: [2003, 2011]
+examples: []                # none are shown to the reader, so known cases can't be copied

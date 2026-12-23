@@ -1,0 +1,25 @@
+id: airbag-nondeployment
+version: 1
+title: Airbags do not deploy in a crash
+fixed_on: 2026-12-24
+author: Precursor team
+origin: >-
+  Written with hindsight, to test whether complaints ever connect a vehicle shutting off with
+  airbags that stay shut.
+function: OCCUPANT_RESTRAINT_DEPLOYMENT
+mode: LOSS
+condition: null
+definition: The vehicle is in a crash and one or more airbags that the owner expected do not deploy.
+includes:
+  - The owner reports a crash and says the airbags did not deploy, open, inflate or go off.
+excludes:
+  - An airbag warning light with no crash.
+  - Airbags that deploy without a crash.
+  - Concern that airbags might not deploy.
+filter:
+  any_word_starting_with: [AIRBAG, AIR BAG, AIR-BAG, SRS]
+scope:
+  visible_from: 2003-01-01
+  visible_to: 2014-02-09
+  model_years: [2003, 2011]
+examples: []
