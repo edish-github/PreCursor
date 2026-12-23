@@ -13,6 +13,7 @@ from precursor.adapters.nhtsa import SOURCES, SnapshotRegistry, fetch
 from precursor.api.app import create_app
 from precursor.bench import run_benchmark
 from precursor.config import load_config
+from precursor.corpus import connect, selected_by_year
 from precursor.labels import folder, score, write_sheet
 from precursor.ledger.build import build_ledger
 from precursor.reader.run import Stage, client_for, fully_read, run_stage
@@ -62,6 +63,20 @@ def build() -> None:
             typer.echo(f"{name:14} {report}")
         for table, count in run["metrics"]["tables"].items():
             typer.echo(f"{table:16} {count:>10,}  {run['metrics']['digest'][table][:12]}")
+
+
+@app.command(name="filter")
+def filter_report(mechanism_id: str) -> None:
+    """Show how many complaints the mechanism's filter selects each year."""
+    config = load_config()
+    mechanism = load_mechanisms()[mechanism_id]
+    with record_run(config, "filter", mechanism=mechanism_id) as run, connect(config) as con:
+        run["metrics"]["years"] = rows = selected_by_year(con, mechanism)
+        for row in rows:
+            share = row["selected"] / row["complaints"]
+            typer.echo(
+                f"{row['year']}  {row['complaints']:>8,}  {row['selected']:>8,}  {share:6.1%}"
+            )
 
 
 @app.command()

@@ -22,7 +22,7 @@ from precursor.adapters.nhtsa import SnapshotRegistry
 from precursor.bench import scoreboard
 from precursor.chains import explained_links, load_join, reported_links, reports_both
 from precursor.config import Config
-from precursor.corpus import connect
+from precursor.corpus import connect, selected_by_year
 from precursor.dossier import Baseline, SignalFacts, months_between, statements
 from precursor.identity import squash
 from precursor.masking import redact
@@ -98,7 +98,9 @@ class _Builder:
             signals = self._signals(stats, vehicles)
             self._decisions(vehicles, signals)
             self._mechanism(stats)
-        for key, value in measure(self.config, self.mechanism).items():
+        measured = measure(self.config, self.mechanism)
+        measured["selected_by_year"] = selected_by_year(self.ledger, self.mechanism)
+        for key, value in measured.items():
             self.out.execute(
                 "INSERT INTO trust VALUES (?, ?, ?)", (self.mechanism.id, key, json.dumps(value))
             )

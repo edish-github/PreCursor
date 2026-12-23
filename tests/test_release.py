@@ -384,6 +384,15 @@ def test_the_hosted_site_stores_no_decisions(results: Path) -> None:
 # Measurements and the benchmark -------------------------------------------------------------
 
 
+def test_the_trust_page_has_its_numbers(api: TestClient) -> None:
+    trust = get(api, f"/trust?mechanism={MECHANISM.id}")
+    assert trust["outcomes"] == {"COUNTED": len(QUOTES), "NOT_REPORTED": len(NOT_REPORTED)}
+    assert trust["agreement"]["hits"] == len(QUOTES)  # type: ignore[index]
+    years = {y["year"]: y for y in trust["selected_by_year"]}  # type: ignore[attr-defined]
+    assert years[2006]["complaints"] == 5
+    assert years[2006]["selected"] == 4  # 10169851 never mentions a key or ignition
+
+
 def test_intervals_match_published_values() -> None:
     # Clopper-Pearson for 0 of 1,000 and 5 of 10.
     assert exact_interval(0, 1000) == pytest.approx((0.0, 0.003682), abs=1e-6)

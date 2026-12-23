@@ -69,6 +69,18 @@ def narratives(
         yield Complaint(key, sha, text, make, tuple({model, family}), year, visible)
 
 
+def selected_by_year(con: duckdb.DuckDBPyConnection, mechanism: Mechanism) -> list[dict[str, int]]:
+    """How many in-scope complaints became public each year, and how many the filter selects."""
+    rows = con.execute(
+        f"""SELECT year(visible_from) AS year, count(DISTINCT incident_key),
+          count(DISTINCT incident_key) FILTER (regexp_matches(text, $pattern))
+        FROM incident LEFT JOIN narrative USING (incident_key) WHERE {STUDY}
+        GROUP BY 1 ORDER BY 1""",
+        {**scope_params(mechanism), "pattern": mechanism.filter.pattern},
+    ).fetchall()
+    return [{"year": y, "complaints": n, "selected": s} for y, n, s in rows]
+
+
 def matching(
     con: duckdb.DuckDBPyConnection, mechanism: Mechanism, patterns: tuple[str, ...]
 ) -> list[Complaint]:
