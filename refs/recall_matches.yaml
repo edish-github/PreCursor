@@ -1,0 +1,27 @@
+# Recalls whose official text describes each mechanism. This is the answer key for "was this
+# vehicle later recalled for it?", so it is built from recall texts alone, without looking at
+# which vehicles our test flags. Every quote is checked against the stored record.
+#
+# How it was built, 2026-12-24: we listed all 71 recalls received since 2003 that mention an
+# ignition switch, key or fob together with run, off, accessory, shutting or stalling, and read
+# the ones that describe the ignition changing position. Text shown is NHTSA's current text.
+version: 1
+key-contact-shutoff:
+  matches:
+    11V139000: SOME VEHICLES MAY EXPERIENCE INADVERTENT IGNITION KEY DISPLACEMENT FROM THE RUN TO ACCESSORY POSITION WHILE DRIVING CAUSING THE ENGINE TO SHUT OFF.
+    11V151000: SOME VEHICLES MAY EXPERIENCE INADVERTENT IGNITION KEY DISPLACEMENT FROM THE RUN TO ACCESSORY POSITION WHILE DRIVING CAUSING THE ENGINE TO SHUT OFF.
+    14V047000: the weight on the key ring and/or road conditions or some other jarring event may cause the ignition switch to move out of the run position, turning off the engine.
+    14V346000: the driver may accidentally hit the ignition key with their knee, unintentionally knocking the key out of the run position, turning off the engine.
+    14V355000: the weight on the key ring and road conditions or some other jarring event may cause the ignition switch to move out of the run position, turning off the engine.
+    14V373000: Road conditions or some other jarring event may cause the ignition switch to move out of the run position, turning off the engine.
+    14V394000: the weight on the key ring and/or road conditions or some other jarring event may cause the ignition switch to move out of the run position, turning off the engine.
+    14V396000: Road conditions or some other jarring event may cause the ignition switch to move out of the run position, turning off the engine.
+    14V400000: the weight on the key ring and/or road conditions or some other jarring event may cause the ignition switch to move out of the run position, turning off the engine.
+    14V438000: the driver may accidentally hit the ignition key with their knee, unintentionally knocking the key out of the run position, turning off the engine.
+    14V540000: the driver may accidentally hit the ignition key with their knee, unintentionally knocking the key out of the run position, turning off the engine.
+    15V194000: Road conditions or some other jarring event may cause the ignition switch to move out of the run position, turning off the engine.
+    19V297000: the weight on the key ring and certain road conditions could cause the ignition switch to move out of the run position to the accessory position, turning off the engine.
+  rejected:   # close, but a different failure
+    14V171000: the key can be removed from the ignition when the ignition is not in the "Off" position.
+    14V490000: it may be possible for the key to be removed from the ignition when the ignition is not in the "Off" position.
+    14V567000: the ignition key (FOBIK) may not return to the "ON" position after being rotated to the "START" position
