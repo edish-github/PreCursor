@@ -1,0 +1,29 @@
+# Every threshold lives here. Unknown or missing keys stop the run.
+version: 1
+data_dir: data
+seed: 20261224
+
+sources:
+  base_url: https://static.nhtsa.gov/odi/ffdd
+  timeout_seconds: 120
+
+statistics:
+  alpha: 0.05                       # a test on its own crosses at E >= 1/alpha
+  null_odds_ratio: 2.0              # "no meaningful excess" means an odds ratio at or below this
+  alternatives: [3.0, 4.0, 6.0, 10.0]
+  fdr_q: 0.10                       # e-BH level at each monthly look
+  min_incidents: 3
+  min_months: 2
+  cohort_window_years: 3            # cohorts are one model year, and this many consecutive years
+  cohort_min_complaints: 30
+  max_publicity_share: 0.5
+
+reader:
+  prompt_version: read-v1
+  batch_size: 25
+  reader_a: gemini-3.5-flash-lite
+  reader_b: gemma-4-26b-a4b-it
+  tie_breaker: gemini-4-hydrogen
+  timeout_seconds: 60
+  reject_sample: 1000
+  negative_audit: 300

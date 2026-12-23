@@ -1,0 +1,75 @@
+"""Settings. One file, strictly validated, hashed into every run record."""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class Sources(Strict):
+    base_url: str
+    timeout_seconds: float
+
+
+class Statistics(Strict):
+    alpha: float = Field(gt=0, lt=1)
+    null_odds_ratio: float = Field(ge=1)
+    alternatives: tuple[float, ...] = Field(min_length=1)
+    fdr_q: float = Field(gt=0, lt=1)
+    min_incidents: int = Field(ge=1)
+    min_months: int = Field(ge=1)
+    cohort_window_years: int = Field(ge=2)
+    cohort_min_complaints: int = Field(ge=1)
+    max_publicity_share: float = Field(gt=0, le=1)
+
+    @model_validator(mode="after")
+    def alternatives_exceed_null(self) -> Statistics:
+        if min(self.alternatives) <= self.null_odds_ratio:
+            raise ValueError("every alternative must be larger than null_odds_ratio")
+        return self
+
+
+class Reader(Strict):
+    prompt_version: str
+    batch_size: int = Field(ge=1, le=100)
+    reader_a: str
+    reader_b: str
+    tie_breaker: str
+    timeout_seconds: float
+    reject_sample: int
+    negative_audit: int
+
+
+class Config(Strict):
+    version: int
+    data_dir: Path
+    seed: int
+    sources: Sources
+    statistics: Statistics
+    reader: Reader
+
+    @property
+    def data(self) -> Path:
+        return self.data_dir if self.data_dir.is_absolute() else ROOT / self.data_dir
+
+    @property
+    def ledger_path(self) -> Path:
+        return self.data / "work" / "ledger.duckdb"
+
+    @property
+    def digest(self) -> str:
+        return hashlib.sha256(self.model_dump_json().encode()).hexdigest()
+
+
+def load_config(path: Path | None = None) -> Config:
+    raw = yaml.safe_load((path or ROOT / "config" / "precursor.yaml").read_text())
+    return Config.model_validate(raw)
