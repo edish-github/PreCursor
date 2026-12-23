@@ -121,8 +121,9 @@ def router(store: Store) -> APIRouter:
         public = {
             r["key"]
             for r in store.rows(
-                """SELECT c.key FROM decision d JOIN complaint c ON c.key = d.complaint_key
-                WHERE d.signal_id = ? AND substr(c.visible_from, 1, 7) <= ?""", signal_id, until,
+                """SELECT DISTINCT c.key FROM link l, json_each(l.complaint_keys) j
+                JOIN complaint c ON c.key = j.value
+                WHERE l.signal_id = ? AND substr(c.visible_from, 1, 7) <= ?""", signal_id, until,
             )
         }  # fmt: skip
         shown = []
@@ -140,9 +141,15 @@ def router(store: Store) -> APIRouter:
         return {
             "as_of": as_of,
             "minimum_complaints": minimum,
+            "joined": store.rows(
+                """SELECT c.key, c.model, c.model_year, c.visible_from, c.crash, c.injured, c.deaths
+                FROM joined x JOIN complaint c ON c.key = x.complaint_key
+                WHERE x.signal_id = ? AND substr(c.visible_from, 1, 7) <= ?
+                ORDER BY c.visible_from, c.key""", signal_id, until,
+            ),
             "links": [x for x in shown if x["status"] == "ACTIVE"],
             "rejected": [x for x in shown if x["status"] != "ACTIVE"],
-        }
+        }  # fmt: skip
 
     @api.get("/{signal_id}/tests")
     def tests(signal_id: str) -> dict[str, Any]:

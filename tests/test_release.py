@@ -21,9 +21,9 @@ from conftest import register
 from precursor.api.app import create_app
 from precursor.api.evidence import segments
 from precursor.bench import _compare, _months_ahead
-from precursor.chains import explained_links, reported_links
+from precursor.chains import explained_links, load_join, reported_links, reports_both
 from precursor.config import Config
-from precursor.corpus import by_key, connect, default_masker, mask, scope_params
+from precursor.corpus import by_key, connect, default_masker, mask, matching, scope_params
 from precursor.dossier import SignalFacts, statements
 from precursor.ledger.build import build_ledger
 from precursor.masking import redact
@@ -247,6 +247,25 @@ def test_an_order_needs_both_failures_quoted_in_the_same_complaint() -> None:
     ends = (("FAILURE", "PROPULSION:LOSS"), ("FAILURE", "BRAKING:LOSS"), order)
     kinds = {x.type for x in reported_links("PROPULSION", [detail(k, *ends) for k in "abc"], 3)}
     assert kinds == {"CO_REPORTED", "REPORTED_SEQUENCE"}
+
+
+def test_a_joined_complaint_needs_an_exact_quote_for_each_failure() -> None:
+    join = load_join(MECHANISM.id)
+    assert join is not None
+    engine = ("FAILURE", "PROPULSION:LOSS")
+    bags = ("FAILURE", "OCCUPANT_RESTRAINT_DEPLOYMENT:LOSS")
+    assert reports_both(detail("a", engine, bags), join)
+    assert not reports_both(detail("a", engine), join)
+    assert load_join("bench-pe25008") is None
+
+
+def test_joined_words_find_the_known_complaint(released: Config) -> None:
+    join = load_join(MECHANISM.id)
+    assert join is not None
+    with connect(released) as con:
+        found = {c.incident_key for c in matching(con, MECHANISM, join.all_of)}
+    assert "10169851" in found
+    assert "10101116" not in found
 
 
 def test_explanations_come_from_the_stored_recall(released: Config) -> None:

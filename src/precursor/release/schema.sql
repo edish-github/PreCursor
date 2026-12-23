@@ -42,6 +42,7 @@ CREATE TABLE event(
 CREATE TABLE statement(
   signal_id TEXT, section TEXT, position INTEGER, text TEXT, refs TEXT);
 CREATE TABLE trust(mechanism_id TEXT, key TEXT, value TEXT, PRIMARY KEY(mechanism_id, key));
+CREATE TABLE joined(complaint_key TEXT, mechanism_id TEXT, signal_id TEXT);
 CREATE TABLE document(
   number TEXT PRIMARY KEY, manufacturer TEXT, visible_from TEXT, affected INTEGER, defect TEXT,
   consequence TEXT, remedy TEXT, text_sha256 TEXT) WITHOUT ROWID;

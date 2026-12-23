@@ -20,7 +20,7 @@ import duckdb
 
 from precursor.adapters.nhtsa import SnapshotRegistry
 from precursor.bench import scoreboard
-from precursor.chains import explained_links, reported_links
+from precursor.chains import explained_links, load_join, reported_links, reports_both
 from precursor.config import Config
 from precursor.corpus import connect
 from precursor.dossier import Baseline, SignalFacts, months_between, statements
@@ -86,12 +86,15 @@ class _Builder:
         self.config, self.ledger, self.out, self.mechanism = config, ledger, out, mechanism
         self.decisions = load_decisions(config, mechanism)
         self.details = load_details(config, mechanism)
+        join = load_join(mechanism.id)
+        read_for_both = load_details(config, mechanism, Stage.JOINED) if join else {}
+        self.joined = [d for d in read_for_both.values() if join and reports_both(d, join)]
         self.recalls = load_matches(ledger, mechanism.id)
         self.counted = {d.incident_key for d in self.decisions.values() if d.outcome == "COUNTED"}
 
     def run(self) -> dict[str, Any]:
         with duckdb.connect(str(stats_path(self.config, self.mechanism)), read_only=True) as stats:
-            vehicles = self._complaints()
+            vehicles = self.vehicles = self._complaints()
             signals = self._signals(stats, vehicles)
             self._decisions(vehicles, signals)
             self._mechanism(stats)
@@ -105,7 +108,10 @@ class _Builder:
 
     def _complaints(self) -> dict[str, tuple[str, str]]:
         """Store every narrative the AI read as a candidate. Returns its make and family."""
-        keys = sorted({d.incident_key for d in self.decisions.values()})
+        keys = sorted(
+            {d.incident_key for d in self.decisions.values()}
+            | {d.incident_key for d in self.joined}
+        )
         rows = self.ledger.execute(
             """SELECT incident_key, odino, make, family, model_raw, model_year, visible_from,
               visibility_basis, ldate, faildate, crash, fire, injured, deaths, components,
@@ -151,6 +157,11 @@ class _Builder:
             )
             _insert(self.out, "reading", self._readings(d))
             _insert(self.out, "span", self._spans(d))
+        for found in self.joined:
+            signal = signals.get(vehicles[found.incident_key])
+            _insert(self.out, "joined", [(found.incident_key, self.mechanism.id, signal)])
+            if found.incident_key not in self.counted:  # otherwise already stored above
+                _insert(self.out, "span", self._marks(found))
 
     def _readings(self, d: Decision) -> list[tuple[Any, ...]]:
         return [
@@ -175,12 +186,21 @@ class _Builder:
             for kind, span in (("MECHANISM", d.failure), ("CONDITION", d.condition)):
                 if span:
                     rows.append((kind, "", span, source.model, source.artifact_id))
-        if found := self.details.get(f"{d.incident_key}|{d.text_sha256}"):
-            rows += [(m.kind, m.value, m.span, found.model, found.artifact_id) for m in found.marks]
-        return [
-            (d.incident_key, self.mechanism.id, kind, value, s.start, s.end, redact(s.quote), m, a)
-            for kind, value, s, m, a in rows
+        spans = [
+            (d.incident_key, self.mechanism.id, k, v, s.start, s.end, redact(s.quote), m, a)
+            for k, v, s, m, a in rows
         ]
+        found = self.details.get(f"{d.incident_key}|{d.text_sha256}")
+        return spans + (self._marks(found) if found else [])
+
+    def _marks(self, d: Detail) -> list[tuple[Any, ...]]:
+        return [
+            (
+                d.incident_key, self.mechanism.id, m.kind, m.value, m.span.start, m.span.end,
+                redact(m.span.quote), d.model, d.artifact_id,
+            )
+            for m in d.marks
+        ]  # fmt: skip
 
     # Signals --------------------------------------------------------------------------------
 
@@ -244,8 +264,9 @@ class _Builder:
         recall = later[0] if later else None
         baselines = self._baselines(stats, signal_id, cohort_id, keys)
         details = [d for d in self.details.values() if d.incident_key in set(keys)]
+        described = [*details, *self._joined_for(make, family)]
         links = reported_links(
-            self.mechanism.function, details, self.config.statistics.min_incidents
+            self.mechanism.function, described, self.config.statistics.min_incidents
         )
         functions = {self.mechanism.function, *(x.target for x in links)}
         links += [
@@ -343,6 +364,9 @@ class _Builder:
             if m.make == make and m.family_key == key and first <= m.model_year <= last
         }
         return sorted(found.values(), key=lambda m: (m.visible_from, m.campaign))
+
+    def _joined_for(self, make: str, family: str) -> list[Detail]:
+        return [d for d in self.joined if self.vehicles[d.incident_key] == (make, family)]
 
     def _family(self, make: str, family: str) -> list[Decision]:
         keys = {

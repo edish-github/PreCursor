@@ -133,8 +133,9 @@ def _for(f: SignalFacts) -> Iterator[Sentence]:
     for x in f.links:
         if x.type == "CO_REPORTED" and x.status == "ACTIVE":
             yield (
-                f"{_count(len(x.incidents), 'complaint')} also"
-                f" {_verb(len(x.incidents), 'reports', 'report')} a problem with {LABELS[x.target]}.",
+                f"{_count(len(x.incidents), 'complaint')} about this model"
+                f" {_verb(len(x.incidents), 'describes', 'describe')} problems with both"
+                f" {LABELS[x.source]} and {LABELS[x.target]} in the same event.",
                 _complaints(list(x.incidents)),
             )
     moving = _with_mark(f, "MOVING")

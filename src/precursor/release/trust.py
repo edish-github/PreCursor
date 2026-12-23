@@ -30,21 +30,28 @@ def share(hits: int, total: int) -> dict[str, Any]:
 
 
 def measure(config: Config, mechanism: Mechanism) -> dict[str, Any]:
-    stages = {s: load_readings(config, mechanism, s) for s in Stage if s is not Stage.DETAIL}
+    stages = {
+        s: load_readings(config, mechanism, s)
+        for s in Stage
+        if s not in (Stage.DETAIL, Stage.JOINED)
+    }
     first, second = stages[Stage.SCREEN], stages[Stage.SECOND]
     decisions = load_decisions(config, mechanism)
     details = load_details(config, mechanism)
+    joined = load_details(config, mechanism, Stage.JOINED)
+    described = [*details.values(), *joined.values()]
     asked = [k for k in needs_second(first) if k in second]
     readings = [r for table in stages.values() for r in table.values()]
     return {
-        "read": {s.value: len(t) for s, t in stages.items()} | {"detail": len(details)},
+        "read": {s.value: len(t) for s, t in stages.items()}
+        | {"detail": len(details), "joined": len(joined)},
         "outcomes": dict(Counter(d.outcome for d in decisions.values())),
         "bases": dict(Counter(d.basis for d in decisions.values())),
         "agreement": share(sum(first[k].verdict == second[k].verdict for k in asked), len(asked)),
         "filter_miss_rate": _yes_share(stages[Stage.REJECTS]),
         "first_reader_miss_rate": _yes_share(stages[Stage.AUDIT]),
-        "quotes": _quotes(readings, list(details.values())),
-        "models": _models(config, readings, list(details.values())),
+        "quotes": _quotes(readings, described),
+        "models": _models(config, readings, described),
     }
 
 
