@@ -489,7 +489,7 @@ class _Builder:
             [
                 (
                     m.id,
-                    "BENCHMARK" if m.id.startswith("bench-") else "PRODUCT",
+                    "BENCHMARK" if m.is_benchmark else "PRODUCT",
                     m.title,
                     m.definition,
                     json.dumps(m.includes),

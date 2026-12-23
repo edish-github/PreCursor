@@ -81,13 +81,14 @@ def run_stage(
     log: Callable[[str], None],
 ) -> dict[str, Any]:
     readers = config.reader
+    screener, second = readers.screen, readers.second
+    if mechanism.is_benchmark:
+        screener, second = readers.benchmark_screen, readers.benchmark_second
     if stage is Stage.REJECTS:
-        return read(
-            config, client, readers.screen, mechanism, rejects(config, mechanism), stage, log
-        )
+        return read(config, client, screener, mechanism, rejects(config, mechanism), stage, log)
     everything = candidates(config, mechanism)
     if stage is Stage.SCREEN:
-        return read(config, client, readers.screen, mechanism, everything, stage, log)
+        return read(config, client, screener, mechanism, everything, stage, log)
 
     first = load_readings(config, mechanism, Stage.SCREEN)
     if not first:
@@ -95,12 +96,12 @@ def run_stage(
     if stage is Stage.AUDIT and unread(first, everything):
         raise RuntimeError("finish the screen stage first, or the sample would not be random")
     if stage is Stage.SECOND:
-        wanted, reader = needs_second(first), readers.second
+        wanted, reader = needs_second(first), second
     elif stage is Stage.AUDIT:
         negatives = sorted(k for k, r in first.items() if r.raw_verdict == "no")
         size = min(readers.negative_audit, len(negatives))
         wanted = random.Random(config.seed).sample(negatives, size)  # noqa: S311
-        reader = readers.second
+        reader = second
     elif stage is Stage.TIE_BREAKER:
         wanted = needs_tie_breaker(first, load_readings(config, mechanism, Stage.SECOND))
         reader = readers.tie_breaker

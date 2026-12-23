@@ -75,6 +75,10 @@ class Mechanism(Strict):
     scope: Scope
     examples: tuple[str, ...]
 
+    @property
+    def is_benchmark(self) -> bool:
+        return self.id.startswith("bench-")
+
     @model_validator(mode="after")
     def nodes_exist(self) -> Mechanism:
         taxonomy = load_taxonomy()
