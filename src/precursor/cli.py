@@ -11,9 +11,10 @@ from precursor.adapters.nhtsa import SOURCES, SnapshotRegistry, fetch
 from precursor.config import load_config
 from precursor.ledger.build import build_ledger
 from precursor.reader.run import Stage, client_for, run_stage
+from precursor.release.build import build_release
 from precursor.runs import record_run
 from precursor.signatures import load_mechanisms
-from precursor.stats.run import run_stats
+from precursor.stats.run import run_stats, stats_path
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, pretty_exceptions_enable=False)
 
@@ -70,6 +71,8 @@ def read(
     with record_run(config, "read", mechanism=mechanism_id, stage=stage, replay=replay) as run:
         run["metrics"] = run_stage(config, client, mechanism, stage, typer.echo)
         typer.echo(json.dumps(run["metrics"], indent=1))
+    if run["metrics"]["stopped"]:
+        raise typer.Exit(1)  # so a chained command does not go on with a half-read set
 
 
 @app.command()
@@ -85,3 +88,13 @@ def stats(mechanism_id: str) -> None:
                 f"{row['source'][:42]:42} {row['cohorts']:7} {row['models']:7}"
                 f" {row['later_recalled']:7}"
             )
+
+
+@app.command()
+def release() -> None:
+    """Build the read-only results file for every mechanism that has been read and tested."""
+    config = load_config()
+    ready = [m for m in load_mechanisms().values() if stats_path(config, m).exists()]
+    with record_run(config, "release", mechanisms=[m.id for m in ready]) as run:
+        run["metrics"] = build_release(config, ready)
+        typer.echo(json.dumps(run["metrics"], indent=1))

@@ -1,0 +1,44 @@
+"""Read-only access to the results file."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from pathlib import Path
+from typing import Any
+
+JSON_COLUMNS = {
+    "includes", "excludes", "scope", "filter", "funnel", "calibration", "codes", "components",
+    "known_when_flagged", "rejected", "complaint_keys", "document", "refs",
+}  # fmt: skip
+FLAGS = {"crash", "fire", "redacted", "denied", "alone", "corrected", "matches"}
+
+
+class Store:
+    def __init__(self, path: Path) -> None:
+        self.uri = f"file:{path}?mode=ro&immutable=1"
+        self.local = threading.local()
+
+    def _connection(self) -> sqlite3.Connection:
+        if not hasattr(self.local, "con"):
+            self.local.con = sqlite3.connect(self.uri, uri=True)
+            self.local.con.row_factory = sqlite3.Row
+        con: sqlite3.Connection = self.local.con
+        return con
+
+    def rows(self, sql: str, *args: Any) -> list[dict[str, Any]]:
+        return [_decode(dict(r)) for r in self._connection().execute(sql, args)]
+
+    def one(self, sql: str, *args: Any) -> dict[str, Any] | None:
+        found = self.rows(sql, *args)
+        return found[0] if found else None
+
+
+def _decode(row: dict[str, Any]) -> dict[str, Any]:
+    for name, value in row.items():
+        if name in JSON_COLUMNS and isinstance(value, str):
+            row[name] = json.loads(value)
+        elif name in FLAGS and value is not None:
+            row[name] = bool(value)
+    return row

@@ -4,21 +4,26 @@ version = "0.1.0"
 description = "Finds overlooked vehicle-safety failure mechanisms in public NHTSA data, with exact evidence."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-dependencies = [
-  "duckdb>=1.4",
-  "numpy>=2.1",
-  "scipy>=1.14",
-  "pydantic>=2.9",
-  "pyyaml>=6.0",
-  "httpx>=0.27",
-  "typer>=0.15",
-]
+# Only what the hosted API needs. The pipeline's heavier tools are in the group below.
+dependencies = ["fastapi>=0.115", "pydantic>=2.9"]
 
 [project.scripts]
 precursor = "precursor.cli:app"
 
 [dependency-groups]
+pipeline = [
+  "duckdb>=1.4",
+  "httpx>=0.27",
+  "numpy>=2.1",
+  "pyyaml>=6.0",
+  "scipy>=1.14",
+  "typer>=0.15",
+  "uvicorn>=0.32",
+]
 dev = ["pytest>=8", "pytest-xdist>=3", "hypothesis>=6", "ruff>=0.8", "mypy>=1.13", "types-PyYAML"]
+
+[tool.uv]
+default-groups = ["pipeline", "dev"]
 
 [build-system]
 requires = ["hatchling"]
@@ -38,6 +43,10 @@ ignore = ["S608", "RUF001", "RUF002"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101"]
+# Sentences and SQL read better unbroken.
+"src/precursor/dossier.py" = ["E501"]
+"src/precursor/release/build.py" = ["E501"]
+"src/precursor/api/app.py" = ["E501"]
 
 [tool.mypy]
 strict = true
