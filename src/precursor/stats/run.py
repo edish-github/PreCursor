@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from collections import defaultdict
+from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -41,8 +42,10 @@ def stats_path(config: Config, mechanism: Mechanism) -> Path:
 
 
 def keyword_matches(con: duckdb.DuckDBPyConnection, mechanism: Mechanism) -> set[str]:
+    """Plain word search. Without a keyword file, it is the filter's own words and nothing else."""
     path = ROOT / "config" / "baselines" / f"{mechanism.id}.yaml"
-    patterns = [re.compile(p, re.IGNORECASE) for p in yaml.safe_load(path.read_text())["all_of"]]
+    listed = yaml.safe_load(path.read_text())["all_of"] if path.exists() else []
+    patterns = [re.compile(p, re.IGNORECASE) for p in listed]
     return {
         c.incident_key for c in narratives(con, mechanism, candidates=True)
         if all(p.search(c.text) for p in patterns)
@@ -66,13 +69,16 @@ def component_sets(
     return {label: keys for label, keys in sorted(found.items()) if len(keys) >= minimum}
 
 
-def run_stats(config: Config, mechanism: Mechanism) -> dict[str, Any]:
+def run_stats(
+    config: Config, mechanism: Mechanism, labels: Collection[str] | None = None
+) -> dict[str, Any]:
+    """Test the mechanism, the keywords and the component codes: all of them, or those given."""
     with connect(config) as con:
         panel = build_panel(con, scope_params(mechanism))
-        minimum = config.statistics.cohort_min_complaints
+        codes = component_sets(con, mechanism, config.statistics.min_incidents)
         sources: list[tuple[str, str, set[str]]] = [
             ("KEYWORD", "keywords", keyword_matches(con, mechanism)),
-            *(("COMPONENT", k, v) for k, v in component_sets(con, mechanism, minimum).items()),
+            *(("COMPONENT", k, v) for k, v in codes.items() if labels is None or k in labels),
         ]
         if decisions := load_decisions(config, mechanism):
             counted = set(counted_incidents(decisions))
@@ -128,7 +134,7 @@ def _hypotheses(
         registered = first_true(evidence.registered[i])
         if registered is None:
             continue
-        alone = first_true(evidence.alone[i] & evidence.registered[i])
+        alone = first_true(evidence.alone[i])
         corrected = first_true(evidence.corrected[i])
         months = [
             None if m is None else panel.month_label(m) for m in (registered, alone, corrected)
@@ -156,7 +162,7 @@ def _looks(source: tuple[str, str, set[str]], evidence: Evidence, panel: Panel) 
             *source[:2], evidence.cohorts[i].id, panel.month_label(m),
             int(evidence.complaints[i, m]), int(evidence.reports[i, m]),
             float(evidence.log10_e[i, m]), int(counts[m]),
-            bool(evidence.alone[i, m] and evidence.registered[i, m]),
+            bool(evidence.alone[i, m]),
             bool(evidence.corrected[i, m]),
         )
         for i in wanted

@@ -11,6 +11,7 @@ from scipy.stats import nchypergeom_fisher
 
 from precursor.config import load_config
 from precursor.stats.eprocess import e_bh, log10_evidence, log_increments
+from precursor.stats.panel import Panel, evaluate
 
 SETTINGS = load_config().statistics
 ALTS = SETTINGS.alternatives
@@ -79,3 +80,20 @@ def test_e_bh_by_hand() -> None:
 def test_unregistered_cohorts_are_never_kept_and_never_counted() -> None:
     registered = np.array([True, False])
     assert e_bh(np.log10([11, 1e9]), registered, 0.1).tolist() == [True, False]
+
+
+def test_a_flag_waits_for_enough_reports_over_enough_months() -> None:
+    settings = load_config().statistics
+    counts = np.zeros((2, 3, 4), dtype=np.int64)
+    counts[0, 0] = 40
+    counts[1, 0] = 4000
+    reports = np.zeros_like(counts)
+    # Overwhelming evidence at once, but the third report only comes in the last month.
+    reports[0, 0] = [2, 0, 0, 1]
+    panel = Panel([("A", "SMALL"), ("B", "BIG")], 2005, 2005 * 12, counts, {})
+    loose = settings.model_copy(update={"null_odds_ratio": 1.0, "alpha": 0.5, "fdr_q": 1.0})
+    evidence = evaluate(panel, reports, loose)
+    row = next(i for i, c in enumerate(evidence.cohorts) if c.id == "A|SMALL|2005-2005")
+    assert evidence.log10_e[row, 0] > np.log10(2)
+    assert list(evidence.alone[row]) == [False, False, False, True]
+    assert list(evidence.corrected[row]) == [False, False, False, True]

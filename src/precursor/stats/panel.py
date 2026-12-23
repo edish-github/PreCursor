@@ -72,6 +72,7 @@ class Evidence:
     reports: Ints  # cumulative reports of the mechanism, cohort x month
     active_months: Ints  # cumulative months with a new report, cohort x month
     registered: NDArray[np.bool_]
+    # Both also need the minimum number of reports and months, and a registered cohort.
     corrected: NDArray[np.bool_]
     alone: NDArray[np.bool_]
 
@@ -132,9 +133,14 @@ def evaluate(panel: Panel, reports: Ints, settings: Statistics) -> Evidence:
         [e_bh(log10_e[:, m], registered[:, m], settings.fdr_q) for m in range(log10_e.shape[1])],
         axis=1,
     )
+    # The evidence gate: a flag also needs enough reports, spread over enough months.
+    found = np.concatenate(hits)
+    months = np.concatenate(active)
+    supported = (found >= settings.min_incidents) & (months >= settings.min_months)
+    crossed = log10_e >= -np.log10(settings.alpha)
     return Evidence(
-        cohorts, log10_e, seen, np.concatenate(hits), np.concatenate(active), registered,
-        corrected, log10_e >= -np.log10(settings.alpha),
+        cohorts, log10_e, seen, found, months, registered,
+        corrected & supported, crossed & registered & supported,
     )  # fmt: skip
 
 

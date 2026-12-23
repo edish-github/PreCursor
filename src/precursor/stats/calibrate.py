@@ -33,7 +33,7 @@ def calibrate(
         evidence = evaluate(panel, dealt, settings)
         return (
             int(evidence.corrected.any(axis=1).sum()),
-            int((evidence.alone & evidence.registered).any(axis=1).sum()),
+            int(evidence.alone.any(axis=1).sum()),
             int(evidence.registered.any(axis=1).sum()),
         )
 
