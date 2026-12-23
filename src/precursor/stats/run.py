@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -17,6 +18,7 @@ from precursor.reader.decide import counted_incidents
 from precursor.reader.run import load_decisions
 from precursor.recognition import for_cohort, load_matches
 from precursor.signatures import Mechanism
+from precursor.stats.calibrate import calibrate
 from precursor.stats.panel import Evidence, Panel, build_panel, evaluate, first_true
 
 SCHEMA = """
@@ -28,7 +30,10 @@ CREATE TABLE hypothesis(
 CREATE TABLE look(
   source_kind VARCHAR, source VARCHAR, cohort_id VARCHAR, month VARCHAR, complaints INTEGER,
   reports INTEGER, log10_e DOUBLE, hypotheses INTEGER, alone BOOLEAN, corrected BOOLEAN);
+CREATE TABLE calibration(source_kind VARCHAR, result JSON);
 """
+
+CALIBRATION_RUNS = 200
 
 
 def stats_path(config: Config, mechanism: Mechanism) -> Path:
@@ -90,7 +95,16 @@ def run_stats(config: Config, mechanism: Mechanism) -> dict[str, Any]:
                     unnest = ", ".join("unnest(?)" for _ in rows[0])
                     columns = [list(c) for c in zip(*rows, strict=True)]
                     out.execute(f"INSERT INTO {table} SELECT {unnest}", columns)
-        return {"complaints": int(panel.counts.sum()), "sources": len(sources)} | _summary(out)
+        kind, _, keys = sources[0]
+        luck = calibrate(
+            panel, panel.count(keys), config.statistics, runs=CALIBRATION_RUNS, seed=config.seed
+        )
+        out.execute("INSERT INTO calibration VALUES (?, ?)", [kind, json.dumps(luck)])
+        return {
+            "calibration": luck,
+            "complaints": int(panel.counts.sum()),
+            "sources": len(sources),
+        } | _summary(out)
 
 
 def _later_recalls(evidence: Evidence, panel: Panel, recalls: list[Any]) -> dict[int, Any]:
