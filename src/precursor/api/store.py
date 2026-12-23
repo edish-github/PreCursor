@@ -10,7 +10,7 @@ from typing import Any
 
 JSON_COLUMNS = {
     "includes", "excludes", "scope", "filter", "funnel", "calibration", "codes", "components",
-    "known_when_flagged", "rejected", "complaint_keys", "document", "refs",
+    "known_when_flagged", "rejected", "complaint_keys", "document", "refs", "result",
 }  # fmt: skip
 FLAGS = {"crash", "fire", "redacted", "denied", "alone", "corrected", "matches"}
 
@@ -33,6 +33,15 @@ class Store:
     def one(self, sql: str, *args: Any) -> dict[str, Any] | None:
         found = self.rows(sql, *args)
         return found[0] if found else None
+
+    def count(self, sql: str, *args: Any) -> int:
+        return int(self._connection().execute(sql, args).fetchone()["n"])
+
+    def meta(self, key: str) -> Any:
+        row = self.one("SELECT value FROM meta WHERE key = ?", key)
+        if row is None:
+            raise LookupError(f"the results file has no {key}")
+        return json.loads(row["value"])
 
 
 def _decode(row: dict[str, Any]) -> dict[str, Any]:
