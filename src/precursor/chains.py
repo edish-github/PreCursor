@@ -16,6 +16,7 @@ import yaml
 
 from precursor.config import ROOT
 from precursor.reader.detail import NONE, Detail
+from precursor.signatures import load_taxonomy
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,30 @@ def reported_links(anchor: str, details: Iterable[Detail], minimum: int) -> list
         if anchor in (first, second)
     ]
     return sorted(links, key=lambda x: (x.type, -len(x.incidents), x.source, x.target))
+
+
+@dataclass(frozen=True)
+class Join:
+    """Two functions, and the words that choose which complaints are read for both."""
+
+    functions: tuple[str, str]
+    all_of: tuple[str, ...]
+
+
+def load_join(mechanism_id: str) -> Join | None:
+    entry = yaml.safe_load((ROOT / "config" / "joins.yaml").read_text()).get(mechanism_id)
+    if entry is None:
+        return None
+    first, second = entry["functions"]
+    known = load_taxonomy().ids("FUNCTION")
+    if not {first, second} <= set(known):
+        raise ValueError(f"joins.yaml names an unknown function for {mechanism_id}")
+    return Join((first, second), tuple(entry["all_of"]))
+
+
+def reports_both(detail: Detail, join: Join) -> bool:
+    failed = {m.value.split(":")[0] for m in detail.marks if m.kind == "FAILURE"}
+    return set(join.functions) <= failed
 
 
 def explained_links(con: duckdb.DuckDBPyConnection, mechanism_id: str) -> list[Link]:

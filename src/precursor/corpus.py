@@ -69,6 +69,19 @@ def narratives(
         yield Complaint(key, sha, text, make, tuple({model, family}), year, visible)
 
 
+def matching(
+    con: duckdb.DuckDBPyConnection, mechanism: Mechanism, patterns: tuple[str, ...]
+) -> list[Complaint]:
+    """In-scope narratives that contain every pattern, whatever the mechanism's own filter says."""
+    tests = " AND ".join(f"regexp_matches(text, $p{i})" for i in range(len(patterns)))
+    keys = con.execute(
+        f"SELECT DISTINCT incident_key FROM narrative JOIN incident USING (incident_key)"
+        f" WHERE {STUDY} AND {tests}",
+        {**scope_params(mechanism), **{f"p{i}": f"(?i){p}" for i, p in enumerate(patterns)}},
+    ).fetchall()
+    return by_key(con, [k for (k,) in keys])
+
+
 def by_key(con: duckdb.DuckDBPyConnection, keys: list[str]) -> list[Complaint]:
     rows = con.execute(
         """SELECT incident_key, text_sha256, text, make, model_raw, family, model_year, visible_from

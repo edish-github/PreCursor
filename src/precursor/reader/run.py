@@ -16,8 +16,9 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from precursor.chains import load_join
 from precursor.config import Config, ReaderModel
-from precursor.corpus import Complaint, connect, default_masker, mask, narratives
+from precursor.corpus import Complaint, connect, default_masker, mask, matching, narratives
 from precursor.quotes import Span
 from precursor.reader import detail, screen
 from precursor.reader.client import (
@@ -46,6 +47,7 @@ class Stage(StrEnum):
     AUDIT = "audit"  # another model checks a random sample of the first reader's "no" answers
     TIE_BREAKER = "tie_breaker"  # a third model settles disagreements
     DETAIL = "detail"  # what else the counted complaints report
+    JOINED = "joined"  # complaints that may describe two failures at once, whatever their cause
 
 
 def readings_path(config: Config, mechanism: Mechanism, stage: str) -> Path:
@@ -86,6 +88,13 @@ def run_stage(
         screener, second = readers.benchmark_screen, readers.benchmark_second
     if stage is Stage.REJECTS:
         return read(config, client, screener, mechanism, rejects(config, mechanism), stage, log)
+    if stage is Stage.JOINED:
+        join = load_join(mechanism.id)
+        if join is None:
+            raise RuntimeError(f"config/joins.yaml has no entry for {mechanism.id}")
+        with connect(config) as con:
+            chosen = matching(con, mechanism, join.all_of)
+        return read_detail(config, client, readers.detail, mechanism, chosen, stage, log)
     everything = candidates(config, mechanism)
     if stage is Stage.SCREEN:
         return read(config, client, screener, mechanism, everything, stage, log)
@@ -112,7 +121,7 @@ def run_stage(
     keys = set(wanted)
     chosen = [c for c in everything if _key(c) in keys]
     if stage is Stage.DETAIL:
-        return read_detail(config, client, reader, mechanism, chosen, log)
+        return read_detail(config, client, reader, mechanism, chosen, stage, log)
     return read(config, client, reader, mechanism, chosen, stage, log)
 
 
@@ -167,15 +176,16 @@ def read_detail(
     reader: ReaderModel,
     mechanism: Mechanism,
     complaints: list[Complaint],
+    stage: str,
     log: Callable[[str], None],
 ) -> dict[str, Any]:
     """Everything else each confirmed complaint reports."""
     details, summary = _ask(
-        config, client, reader, mechanism, complaints, "detail", log,
+        config, client, reader, mechanism, complaints, stage, log,
         lambda batch: detail.build_request(reader.model, batch, reader.thinking),
         detail.check,
     )  # fmt: skip
-    _write(readings_path(config, mechanism, "detail"), details)
+    _write(readings_path(config, mechanism, stage), details)
     return summary | {
         "marks": dict(Counter(m.kind for d in details for m in d.marks)),
         "rejected": dict(Counter(code for d in details for code in d.rejected)),
@@ -304,8 +314,10 @@ def load_readings(config: Config, mechanism: Mechanism, stage: str) -> dict[str,
     return found
 
 
-def load_details(config: Config, mechanism: Mechanism) -> dict[str, Detail]:
-    path = readings_path(config, mechanism, "detail")
+def load_details(
+    config: Config, mechanism: Mechanism, stage: Stage = Stage.DETAIL
+) -> dict[str, Detail]:
+    path = readings_path(config, mechanism, stage)
     if not path.exists():
         return {}
     found = {}
