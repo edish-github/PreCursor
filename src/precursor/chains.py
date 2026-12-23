@@ -1,0 +1,87 @@
+"""Links between failures: what owners report together, in what order, and what documents explain.
+
+Co-reported is not causal. A link is kept only when enough separate complaints support it, and
+links that fall short are listed as rejected instead of disappearing.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from datetime import date
+
+import duckdb
+import yaml
+
+from precursor.config import ROOT
+from precursor.reader.detail import NONE, Detail
+
+MIN_INCIDENTS = 3
+
+
+@dataclass(frozen=True)
+class Document:
+    kind: str
+    number: str
+    visible_from: date
+    quote: str
+
+
+@dataclass(frozen=True)
+class Link:
+    type: str  # CO_REPORTED, REPORTED_SEQUENCE or MECHANISTIC_EXPLANATION
+    source: str
+    target: str
+    incidents: tuple[str, ...]
+    status: str  # ACTIVE or REJECTED_UNSUPPORTED
+    document: Document | None = None
+
+
+def reported_links(anchor: str, details: Iterable[Detail]) -> list[Link]:
+    """Links between the mechanism's own function and everything else its complaints report."""
+    together: Mapping[str, set[str]] = defaultdict(set)
+    ordered: Mapping[tuple[str, str], set[str]] = defaultdict(set)
+    for detail in details:
+        failed = {m.value.split(":")[0] for m in detail.marks if m.kind == "FAILURE"}
+        for other in failed - {anchor, NONE}:
+            together[other].add(detail.incident_key)
+        for mark in detail.marks:
+            if mark.kind == "ORDER":
+                first, second = mark.value.split(">")
+                # Both ends must also be quoted as failures in the same complaint.
+                if first != second and {first, second} <= failed - {NONE}:
+                    ordered[(first, second)].add(detail.incident_key)
+
+    def link(kind: str, source: str, target: str, keys: set[str]) -> Link:
+        status = "ACTIVE" if len(keys) >= MIN_INCIDENTS else "REJECTED_UNSUPPORTED"
+        return Link(kind, source, target, tuple(sorted(keys)), status)
+
+    links = [link("CO_REPORTED", anchor, other, keys) for other, keys in together.items()]
+    links += [
+        link("REPORTED_SEQUENCE", first, second, keys)
+        for (first, second), keys in ordered.items()
+        if anchor in (first, second)
+    ]
+    return sorted(links, key=lambda x: (x.type, -len(x.incidents), x.source, x.target))
+
+
+def explained_links(con: duckdb.DuckDBPyConnection) -> list[Link]:
+    """Links stated in official recall texts. Every quote must be in the stored record."""
+    listed = yaml.safe_load((ROOT / "refs" / "explanations.yaml").read_text())["explanations"]
+    links = []
+    for entry in listed:
+        row = con.execute(
+            "SELECT min(visible_from), bool_and(contains(concat_ws(' ', defect, consequence), ?))"
+            " FROM recall WHERE campaign = ?",
+            [entry["quote"], entry["recall"]],
+        ).fetchone()
+        if row is None or not row[1]:
+            raise ValueError(f"the explanation quote is not in recall {entry['recall']}")
+        document = Document("RECALL_RECORD", entry["recall"], row[0], entry["quote"])
+        links.append(
+            Link(
+                "MECHANISTIC_EXPLANATION", entry["source"], entry["target"], (), "ACTIVE", document
+            )
+        )
+    return links

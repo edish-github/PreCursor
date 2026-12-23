@@ -132,6 +132,19 @@ class Masker:
         return _assemble(text, sorted(spans))
 
 
+PRIVATE_TOKENS = ("EMAIL", "VIN", "PHONE")
+
+
+def redact(text: str) -> str:
+    """Blank out emails, phone numbers and VINs for display, keeping every offset unchanged."""
+    for token, pattern in FIXED_PATTERNS:
+        if token in PRIVATE_TOKENS:
+            text = re.sub(
+                pattern, lambda m: re.sub(r"\S", "\u2588", m.group()), text, flags=re.IGNORECASE
+            )
+    return text
+
+
 def _names(names: list[str]) -> re.Pattern[str]:
     """Whole names only, any spacing or hyphens, optional plural or possessive."""
     body = "|".join(
