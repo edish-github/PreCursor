@@ -1,0 +1,18 @@
+# This file replaces .gitignore for uploads, so secrets and raw data are listed here again.
+.env
+.env.*
+.git
+.github
+.venv
+.*_cache
+**/__pycache__
+data/*
+!data/release
+benchmark/cases
+docs
+prompts
+refs
+res
+research
+scripts
+tests

@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import typer
+import uvicorn
 
 from precursor.adapters.nhtsa import SOURCES, SnapshotRegistry, fetch
+from precursor.api.app import create_app
 from precursor.bench import run_benchmark
 from precursor.config import load_config
+from precursor.labels import folder, score, write_sheet
 from precursor.ledger.build import build_ledger
 from precursor.reader.run import Stage, client_for, fully_read, run_stage
-from precursor.release.build import build_release
+from precursor.release.build import build_release, results_path
 from precursor.runs import record_run
 from precursor.signatures import load_mechanisms
 from precursor.stats.run import run_stats, stats_path
@@ -96,6 +100,30 @@ def stats(mechanism_id: str) -> None:
 
 
 @app.command()
+def label_sheet(mechanism_id: str) -> None:
+    """Write 150 complaints for people to label. Refuses to replace a sheet already made."""
+    config = load_config()
+    mechanism = load_mechanisms()[mechanism_id]
+    if (folder(config, mechanism) / "sheet.csv").exists():
+        typer.echo("A sheet already exists. Labels belong to that draw.", err=True)
+        raise typer.Exit(1)
+    if not fully_read(config, mechanism):
+        typer.echo("Finish reading first, or the groups would be incomplete.", err=True)
+        raise typer.Exit(1)
+    typer.echo(str(write_sheet(config, mechanism)))
+
+
+@app.command()
+def score_labels(mechanism_id: str, settled: Path, person: list[Path]) -> None:
+    """Score keywords and each AI step against people's answers."""
+    config = load_config()
+    mechanism = load_mechanisms()[mechanism_id]
+    with record_run(config, "score_labels", mechanism=mechanism_id) as run:
+        run["metrics"] = score(config, mechanism, person, settled)
+        typer.echo(json.dumps(run["metrics"], indent=1))
+
+
+@app.command()
 def bench() -> None:
     """Test and score every benchmark case that has been fully read."""
     config = load_config()
@@ -108,6 +136,17 @@ def bench() -> None:
                     line += f"  {name} {row[name]['result']} {row[name]['months_ahead']}"
                 line += f"  {row['against_codes']}  others {row['other_models_flagged']}"
             typer.echo(line)
+
+
+@app.command()
+def serve(port: int = 8000) -> None:
+    """Start the app on this computer. Decisions made here are kept in data/decisions.sqlite."""
+    config = load_config()
+    if not results_path(config).exists():
+        typer.echo("There is no results file yet. Run `precursor release` first.", err=True)
+        raise typer.Exit(1)
+    application = create_app(results_path(config), config.data / "decisions.sqlite")
+    uvicorn.run(application, host="127.0.0.1", port=port)
 
 
 @app.command()
