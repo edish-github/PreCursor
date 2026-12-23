@@ -1,0 +1,72 @@
+# Precursor
+
+Precursor finds overlooked vehicle-safety problems in public NHTSA complaints and shows an analyst the evidence.
+
+In November 2004 a Jeep Grand Cherokee owner told NHTSA that a knee touching the ignition shut the vehicle off while driving. More owners reported the same thing. In April 2005 one of them cited two earlier complaints by number. NHTSA opened an investigation in June 2014, and the recall followed that July.
+
+NHTSA files complaints by component. The same failure can be spread across several components, and one component holds many different failures. Precursor groups complaints by what happened instead: what stopped working, how, and under what condition.
+
+It reports signals, not defects. Complaints are unverified, and nothing here proves a cause.
+
+## How it works
+
+```
+NHTSA files -> ledger -> filter -> mask -> AI readers -> quote check -> counts
+                                                                         |
+app <- API <- results.sqlite <- dossiers <- links between failures <- statistics
+```
+
+1. **Ledger.** Every official file is stored by its hash. One complaint counts once per vehicle, however many component rows it has. Each record carries the date it became public, so past views never use later information.
+2. **AI reading.** A model reads each candidate complaint and answers one question: does it describe this failure? It must quote the owner's exact words.
+3. **Statistics.** Each vehicle is compared with others of the same model year in the same month. A vehicle is flagged only if it still stands out after correcting for every vehicle tested.
+4. **Dossier.** Fixed sentences filled from stored records. Each one links to the complaints, test or recall behind it, and evidence against the signal is listed next to the evidence for it.
+
+## How AI is used, and where it is not
+
+| The AI does | The AI never does |
+|---|---|
+| Says whether a complaint describes the failure | Sees the make, model, year or complaint number |
+| Copies the words that support its answer | Counts, tests, ranks or writes the dossier |
+| Lists what else failed in the same event | Decides that a defect exists |
+
+- **Two models must agree** before a complaint counts. A third settles disagreements.
+- **Quotes are checked by code.** If the words are not in the complaint, the answer is thrown out.
+- **Private details are removed first.** Phone numbers, emails and VINs never reach a model.
+- **Every reply is stored,** so results can be rebuilt without calling a model again.
+
+## Run it
+
+You need Python 3.12 and [uv](https://docs.astral.sh/uv/).
+
+```
+uv sync
+uv run precursor serve      # http://127.0.0.1:8000/api/docs
+```
+
+`serve` needs a results file at `data/release/results.sqlite`. To build one from the official files:
+
+```
+uv run precursor ingest
+uv run precursor build
+uv run precursor read key-contact-shutoff screen     # then: rejects, second, audit, tie_breaker, detail, joined
+uv run precursor stats key-contact-shutoff
+uv run precursor release
+uv run precursor verify     # rebuilds everything from stored replies and compares
+```
+
+Reading needs a free `GEMINI_API_KEY` in `.env`. Free limits spread it over more than one day, and every command can be stopped and run again.
+
+## Checks
+
+```
+uv run pytest -n 4
+uv run ruff check . && uv run mypy
+```
+
+- Tests use real NHTSA records with private fields blanked.
+- The evidence test is compared with SciPy, simulated 10,000 times with no real effect, and recomputed by a second program that shares no code with it.
+- The benchmark rules in [benchmark/protocol.md](benchmark/protocol.md) were committed before any case was drawn.
+
+## Data
+
+Complaints, investigations and recalls come from the [NHTSA Office of Defects Investigation](https://www.nhtsa.gov/nhtsa-datasets-and-apis). This project is not affiliated with NHTSA.
