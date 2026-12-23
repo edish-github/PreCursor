@@ -1,0 +1,201 @@
+"""What happens to a model's answer before we believe it.
+
+The complaints are real. The answers are written here, because the point is to check how good and
+bad answers are handled.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Sequence
+from pathlib import Path
+
+import duckdb
+import pytest
+
+from precursor.corpus import by_key, default_masker, mask
+from precursor.reader import detail, screen
+from precursor.reader.client import (
+    ArtifactStore,
+    MissingReplyError,
+    ModelError,
+    QuotaError,
+    ReplayClient,
+    Reply,
+    Request,
+)  # fmt: skip
+from precursor.reader.decide import counted_incidents, decide, needs_second, needs_tie_breaker
+from precursor.reader.pacing import run_all
+from precursor.signatures import CandidateFilter, load_mechanisms
+
+MECHANISM = load_mechanisms()["key-contact-shutoff"]
+MASKER = default_masker()
+
+
+def items(con: duckdb.DuckDBPyConnection, *keys: str) -> list[screen.Item]:
+    return [screen.Item(c, mask(MASKER, c)) for c in by_key(con, list(keys))]
+
+
+def reply(payload: object) -> Reply:
+    text = payload if isinstance(payload, str) else json.dumps(payload)
+    return Reply("a" * 64, "test-model", None, text, "STOP", 0, 0)
+
+
+def answer(n: int = 1, verdict: str = "yes", failure: str = "", condition: str = "",
+           denied: bool = False) -> dict[str, object]:  # fmt: skip
+    return {"n": n, "verdict": verdict, "denied": denied, "failure_quote": failure,
+            "condition_quote": condition}  # fmt: skip
+
+
+def read_one(con: duckdb.DuckDBPyConnection, key: str, **given: object) -> screen.Reading:
+    batch = items(con, key)
+    readings, missing = screen.check(
+        reply({"answers": [answer(**given)]}),
+        batch,
+        MECHANISM,  # type: ignore[arg-type]
+    )
+    assert not missing
+    return readings[0]
+
+
+def test_a_yes_with_exact_quotes_stands(ledger: duckdb.DuckDBPyConnection) -> None:
+    """AT-1."""
+    text = by_key(ledger, ["10101116"])[0].text
+    words = items(ledger, "10101116")[0].masked.text.split()
+    result = read_one(
+        ledger, "10101116", failure=" ".join(words[4:10]), condition=" ".join(words[10:18])
+    )
+    assert result.verdict == "yes"
+    for span in (result.failure, result.condition):
+        assert span is not None
+        assert text[span.start : span.end] == span.quote
+
+
+@pytest.mark.parametrize(
+    ("given", "code"),
+    [
+        ({"failure": "THE ENGINE EXPLODED IN FLAMES"}, "failure:QUOTE_NOT_FOUND"),
+        ({"failure": ""}, "verdict:NO_EXACT_QUOTE"),
+        ({"denied": True}, "verdict:YES_BUT_DENIED"),
+    ],
+)
+def test_a_yes_that_cannot_be_checked_does_not_count(
+    ledger: duckdb.DuckDBPyConnection, given: dict[str, object], code: str
+) -> None:
+    result = read_one(ledger, "10101116", **given)
+    assert result.raw_verdict == "yes"
+    assert result.verdict == "unclear"
+    assert code in result.rejected
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        "not json",
+        {"answers": "no"},
+        {"answers": []},
+        {"answers": [answer(1), answer(1)]},
+        {"answers": [answer(1) | {"extra": 1}]},
+        {"answers": [answer(1, verdict="maybe")]},
+        {"answers": [answer(7)]},
+    ],
+)
+def test_broken_replies_are_read_again_not_guessed(
+    ledger: duckdb.DuckDBPyConnection, broken: object
+) -> None:
+    batch = items(ledger, "10101116")
+    assert screen.check(reply(broken), batch, MECHANISM) == ([], batch)
+
+
+def test_requests_never_name_the_vehicle(ledger: duckdb.DuckDBPyConnection) -> None:
+    batch = items(ledger, "10101116", "10039325", "10169851")
+    sent = screen.build_request("m", MECHANISM, batch).user.upper()
+    for name in ("JEEP", "CHEROKEE", "SATURN", "ION", "COBALT", "CHEVROLET", "10101116"):
+        assert not re.search(rf"\b{name}\b", sent), name
+
+
+def test_the_filter_cannot_see_the_vehicle() -> None:
+    """Swapping one vehicle's name for another never changes what gets read."""
+    rule: CandidateFilter = MECHANISM.filter
+    for text in ("MY {} STALLED WHEN MY KNEE HIT THE KEYS", "THE {} STALLED AT A LIGHT"):
+        assert len({rule.matches(text.format(n)) for n in ("JEEP", "COBALT", "FORD FOCUS")}) == 1
+
+
+def test_batches_are_repeatable_and_mixed(ledger: duckdb.DuckDBPyConnection) -> None:
+    keys = [k for (k,) in ledger.execute("SELECT incident_key FROM incident").fetchall()]
+    batch = items(ledger, *keys)
+    first = screen.batches(batch, 7, seed=1)
+    assert first == screen.batches(list(reversed(batch)), 7, seed=1)
+    assert sum(len(b) for b in first) == len(batch)
+
+
+def test_two_models_must_agree() -> None:
+    def said(verdict: str, key: str) -> screen.Reading:
+        return screen.Reading(key, "t", "m", "a", verdict, verdict, False, None, None, ())
+
+    def table(**verdicts: str) -> dict[str, screen.Reading]:
+        return {k: said(v, k) for k, v in verdicts.items()}
+
+    first = table(both="yes", split="yes", lost="yes", never="no", waiting="yes")
+    second = table(both="yes", split="no", lost="no")
+    assert needs_second(first) == ["both", "lost", "split", "waiting"]
+    assert needs_tie_breaker(first, second) == ["lost", "split"]
+    result = decide(first, second, table(split="yes", lost="unclear"))
+    assert counted_incidents(result) == ["both", "split"]
+    assert result["lost"].outcome == "NOT_REPORTED"
+    assert result["waiting"].outcome == "UNCLEAR"
+
+
+def test_detail_keeps_only_facts_with_exact_words(ledger: duckdb.DuckDBPyConnection) -> None:
+    batch = items(ledger, "10169851")
+    real = " ".join(batch[0].masked.text.split()[:6])
+    payload = {
+        "n": 1,
+        "failures": [
+            {"function": "PROPULSION", "mode": "LOSS", "quote": real},
+            {"function": "BRAKING", "mode": "LOSS", "quote": "words that are not there"},
+        ],
+        "order": [], "moving_quote": "", "consequences": [], "responses": [],
+        "other_cause_quote": "", "first_person_quote": "",
+    }  # fmt: skip
+    (result,), missing = detail.check(reply({"answers": [payload]}), batch)
+    assert not missing
+    assert [m.value for m in result.marks] == ["PROPULSION:LOSS"]
+    assert result.rejected == ("FAILURE:QUOTE_NOT_FOUND",)
+
+
+REQUEST = Request("gemini-test", "v", "s", "u", {}, 10)
+
+
+def test_replay_never_calls_a_model_and_fails_loudly(tmp_path: Path) -> None:
+    store = ArtifactStore(tmp_path)
+    with pytest.raises(MissingReplyError):
+        ReplayClient(store).complete(REQUEST)
+    store.put(REQUEST, {"candidates": [{"content": {"parts": [{"text": "hi"}]}}]}, 0.1)
+    assert ReplayClient(store).complete(REQUEST).text == "hi"
+
+
+class Flaky:
+    def __init__(self, errors: Sequence[Exception]) -> None:
+        self.errors = list(errors)
+        self.calls = 0
+
+    def complete(self, request: Request) -> Reply:
+        self.calls += 1
+        if self.errors:
+            raise self.errors.pop(0)
+        return reply("{}")
+
+
+def test_a_passing_error_is_retried() -> None:
+    client = Flaky([ModelError("503")])
+    outcome = run_all(client, [REQUEST], per_minute=6000)
+    assert (client.calls, len(outcome.replies), outcome.stopped) == (2, 1, None)
+
+
+def test_the_daily_limit_stops_everything() -> None:
+    client = Flaky([QuotaError("PerDay=20", daily=True, retry_after=0)])
+    outcome = run_all(client, [REQUEST] * 5, per_minute=6000, workers=1)
+    assert client.calls == 1
+    assert outcome.stopped == "daily limit: PerDay=20"
