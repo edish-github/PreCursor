@@ -108,6 +108,13 @@ def drawn(config: Config) -> list[tuple[Case, Mechanism]]:
     return pairs
 
 
+def labels_for(config: Config, mechanism: Mechanism) -> set[str] | None:
+    """For a benchmark case, the codes NHTSA gave the investigation. Otherwise every code."""
+    if not mechanism.is_benchmark:
+        return None
+    return next(_depths(c.components) for c, m in drawn(config) if m.id == mechanism.id)
+
+
 def run_benchmark(config: Config) -> list[dict[str, Any]]:
     """Test every case whose complaints have all been read, then score the whole draw."""
     for case, mechanism in drawn(config):

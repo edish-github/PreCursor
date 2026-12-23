@@ -23,7 +23,7 @@ from precursor.api.evidence import segments
 from precursor.bench import _compare, _months_ahead
 from precursor.chains import explained_links, reported_links
 from precursor.config import Config
-from precursor.corpus import by_key, connect, default_masker, mask
+from precursor.corpus import by_key, connect, default_masker, mask, scope_params
 from precursor.dossier import SignalFacts, statements
 from precursor.ledger.build import build_ledger
 from precursor.masking import redact
@@ -35,7 +35,9 @@ from precursor.reader.run import Stage, _write, readings_path
 from precursor.release.build import build_release
 from precursor.release.trust import exact_interval
 from precursor.signatures import load_mechanisms
-from precursor.stats.run import run_stats
+from precursor.stats.recheck import recheck
+from precursor.stats.run import run_stats, stats_path
+from precursor.verify import content_digest
 
 MECHANISM = load_mechanisms()["key-contact-shutoff"]
 JEEP = "key-contact-shutoff--jeep-grand-cherokee"
@@ -146,13 +148,32 @@ def test_no_private_details_are_published(results: Path) -> None:
 
 
 def test_building_twice_gives_the_same_content(released: Config, results: Path) -> None:
-    def content() -> list[str]:
-        con = sqlite3.connect(results)
-        return [line for line in con.iterdump() if "built_at" not in line]
-
-    before = content()
+    before = content_digest(results)
     build_release(released, [MECHANISM])
-    assert content() == before
+    assert content_digest(results) == before
+
+
+def test_a_changed_result_is_noticed(results: Path, tmp_path: Path) -> None:
+    copy = tmp_path / "copy.sqlite"
+    copy.write_bytes(results.read_bytes())
+    with sqlite3.connect(copy) as con:
+        con.execute("UPDATE signal SET reports = reports + 1 WHERE id = ?", [JEEP])
+    assert content_digest(copy) != content_digest(results)
+
+
+def test_a_second_method_gives_the_same_dates(released: Config) -> None:
+    with connect(released) as con:
+        ours = recheck(con, scope_params(MECHANISM), sorted(QUOTES), released.statistics)
+    with duckdb.connect(str(stats_path(released, MECHANISM)), read_only=True) as stats:
+        stored = stats.execute(
+            """SELECT make, family, first_year, last_year, alone_month, corrected_month,
+              peak_log10_e FROM hypothesis WHERE source_kind = 'MECHANISM' AND reports > 0"""
+        ).fetchall()
+    assert any(row[5] for row in stored)
+    for *cohort, alone, corrected, peak in stored:
+        dates = ours[tuple(cohort)]  # type: ignore[index]
+        assert (dates.alone, dates.corrected) == (alone, corrected)
+        assert dates.peak_log10_e == pytest.approx(peak, abs=1e-9)
 
 
 # The evidence gate (AT-7) -------------------------------------------------------------------

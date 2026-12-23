@@ -16,6 +16,7 @@ from precursor.release.build import build_release
 from precursor.runs import record_run
 from precursor.signatures import load_mechanisms
 from precursor.stats.run import run_stats, stats_path
+from precursor.verify import verify as verify_results
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, pretty_exceptions_enable=False)
 
@@ -107,6 +108,23 @@ def bench() -> None:
                     line += f"  {name} {row[name]['result']} {row[name]['months_ahead']}"
                 line += f"  {row['against_codes']}  others {row['other_models_flagged']}"
             typer.echo(line)
+
+
+@app.command()
+def verify() -> None:
+    """Rebuild every published result from stored replies and compare. Never calls a model."""
+    config = load_config()
+    ready = [m for m in load_mechanisms().values() if stats_path(config, m).exists()]
+    with record_run(config, "verify", mechanisms=[m.id for m in ready]) as run:
+        failed = 0
+        for check in verify_results(config, ready):
+            typer.echo(
+                f"{'same     ' if check.passed else 'DIFFERENT'}  {check.name}: {check.detail}"
+            )
+            failed += not check.passed
+        run["metrics"]["failed"] = failed
+    if failed:
+        raise typer.Exit(1)
 
 
 @app.command()
