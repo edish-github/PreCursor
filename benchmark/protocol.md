@@ -1,0 +1,61 @@
+# Benchmark protocol
+
+Written 24 December 2026 and committed before any case was drawn, read or tested. The git history shows the order. Changes after the draw are listed at the end with a reason.
+
+## Question
+
+NHTSA opened investigations into many vehicle problems. Using only complaints that were public before each one opened, would Precursor have flagged the same vehicles? How does that compare with NHTSA's own component codes and with plain word search?
+
+## Pool
+
+Preliminary evaluations (`PE`) in the official investigations file that meet every rule:
+
+1. Opened from 1 January 2015 to 31 December 2025.
+2. At least one named model has 100 or more complaints, for the investigated model years, visible in the 36 months before the opening month. Without complaints there is nothing to test. This also removes most equipment, trucks and buses.
+3. The subject line names a failure. Subjects about recall handling or paperwork are skipped, and each skip is listed.
+
+## Draw
+
+Cases are ordered by the SHA-256 of `20261224|<action number>`. We take the first 12 that meet the rules. Nobody chooses. If daily limits stop us finishing, we report the cases completed in draw order and say how many were not run.
+
+## For each case
+
+- **Mechanism.** Written from the subject line only, before looking at any complaint, the investigation's summary or any recall. It uses the same file format as every other mechanism.
+- **Window.** Complaints visible in the 36 months before the month the investigation opened. The opening month is excluded.
+- **Vehicles.** Every vehicle in the file with a model year inside the investigated range, limited to the ten most recent of those years.
+- **Reading.** The same models, prompts, settings and quote checks as the main analysis. If the filter selects more than 1,000 complaints, a random 1,000 are read, chosen by a hash of the complaint number. The choice ignores the vehicle, so it lowers our chance of finding a signal but does not favour any vehicle.
+- **Test.** The settings in `config/precursor.yaml`, unchanged.
+
+## What counts
+
+| Result | Meaning |
+|---|---|
+| Hit | A cohort of an investigated model, overlapping its investigated model years, is flagged after correcting for every vehicle tested, in a month before the opening month |
+| Weak | It crosses the single-test threshold but not the corrected one |
+| Miss | Neither |
+
+Lead time is the number of months from the flag to the opening month.
+
+**False-alarm cost.** For each case we count the other models flagged by the same search. We do not call them false, since some may have real problems, but an analyst would have to look at them.
+
+## Comparisons, through the same test
+
+- **Component codes.** The labels NHTSA itself attached to the investigation, at every depth. We use whichever flags earliest. This favours the baseline, because nobody would know the right label in advance.
+- **Words.** Every complaint containing the filter words, with no AI.
+
+An earlier flag wins. The same month is a tie. If both miss, it is a tie on a miss.
+
+## Known limits
+
+- An AI assistant drafts the mechanisms and may remember some of these cases from its training. The reading models may too. They never see the vehicle's name, but a well-known failure could still be familiar. Every case is labelled "may be known to the AI".
+- Subject lines were written by investigators after they knew what they were looking for. A real analyst starts with less.
+- Twelve cases give a rough picture, not a precise rate. We report counts, not percentages.
+- Only investigated problems are tested. This does not measure how Precursor behaves on vehicles with no known problem.
+
+## Reporting
+
+Every case appears on the scoreboard, including misses and cases where codes win. A poor result is reported, not repaired.
+
+## Changes after the draw
+
+None.
