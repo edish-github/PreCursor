@@ -1,0 +1,12 @@
+# Model-name variants that are the same vehicle for counting purposes.
+# Hybrids, EVs and long-wheelbase versions stay separate: they are different hardware.
+# Spelling variants (F150, F-150) are joined in code by ignoring punctuation and spaces.
+version: 1
+unresolved_models: ['', UNKNOWN, OTHER, UNSPECIFIED, 'N/A', NA, NONE]
+strip_suffixes: [4X2, 4X4, 2WD, 4WD, AWD, FWD, RWD, 4MATIC, XDRIVE, QUATTRO, COUPE, SEDAN, CONVERTIBLE, HATCHBACK, WAGON]
+aliases:
+  CHEVROLET:
+    COBALT SS: COBALT
+  HONDA:
+    CIVIC SI: CIVIC
+    CIVIC TYPE R: CIVIC
