@@ -1,20 +1,28 @@
-"""Benchmark cases: who is eligible, and which ones the seed picks. See benchmark/protocol.md."""
+"""Benchmark cases: which are eligible, which the seed picks, and how each one is scored.
+
+The rules are in benchmark/protocol.md, which was committed before the draw.
+"""
 
 from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
 from datetime import date
+from typing import Any
 
 import duckdb
 
 from precursor.config import Config
 from precursor.corpus import connect
 from precursor.identity import load_aliases, model_family
+from precursor.reader.run import fully_read, load_decisions
+from precursor.signatures import Mechanism, load_mechanisms
+from precursor.stats.run import run_stats, stats_path
 
 WINDOW_MONTHS = 36
 MIN_COMPLAINTS = 100
 MAX_MODEL_YEARS = 10
+DRAWN = 12
 
 
 @dataclass(frozen=True)
@@ -82,3 +90,130 @@ def _busiest(con: duckdb.DuckDBPyConnection, case: Case) -> int:
 
 def _order(seed: int, action_number: str) -> str:
     return hashlib.sha256(f"{seed}|{action_number}".encode()).hexdigest()
+
+
+def drawn(config: Config) -> list[tuple[Case, Mechanism]]:
+    """The first twelve cases in draw order with the mechanism written for each."""
+    mechanisms = load_mechanisms()
+    pairs = []
+    for case in eligible(config)[:DRAWN]:
+        mechanism = mechanisms[f"bench-{case.action_number.lower()}"]
+        scope = mechanism.scope
+        if (scope.visible_from, scope.visible_to) != case.window or scope.model_years != (
+            case.first_year,
+            case.last_year,
+        ):
+            raise ValueError(f"the scope of {mechanism.id} does not follow the protocol")
+        pairs.append((case, mechanism))
+    return pairs
+
+
+def run_benchmark(config: Config) -> list[dict[str, Any]]:
+    """Test every case whose complaints have all been read, then score the whole draw."""
+    for case, mechanism in drawn(config):
+        if fully_read(config, mechanism):
+            run_stats(config, mechanism, labels=_depths(case.components))
+        else:
+            stats_path(config, mechanism).unlink(missing_ok=True)
+    return scoreboard(config)
+
+
+def scoreboard(config: Config) -> list[dict[str, Any]]:
+    """Every drawn case, including misses and cases that were never run."""
+    return [_score(config, case, mechanism) for case, mechanism in drawn(config)]
+
+
+def _score(config: Config, case: Case, mechanism: Mechanism) -> dict[str, Any]:
+    row: dict[str, Any] = {
+        "action_number": case.action_number,
+        "mechanism_id": mechanism.id,
+        "subject": case.subject,
+        "title": mechanism.title,
+        "opened": case.opened.isoformat(),
+        "vehicles": [" ".join(v) for v in case.vehicles],
+        "model_years": [case.first_year, case.last_year],
+        "labels": [" ".join(c.split()) for c in case.components],
+        "campaigns": list(case.campaigns),
+        "may_be_known_to_the_ai": True,
+        "status": "NOT_RUN",
+    }
+    path = stats_path(config, mechanism)
+    if not path.exists():
+        return row
+    decisions = load_decisions(config, mechanism).values()
+    with duckdb.connect(str(path), read_only=True) as stats:
+        results = {
+            name: _first_flag(stats, kind, case)
+            for name, kind in (("ai", "MECHANISM"), ("codes", "COMPONENT"), ("words", "KEYWORD"))
+        }
+        others = _other_models(stats, case)
+    return row | results | {
+        "status": "RUN",
+        "read": len(decisions),
+        "counted": sum(d.outcome == "COUNTED" for d in decisions),
+        "against_codes": _compare(results["ai"], results["codes"]),
+        "against_words": _compare(results["ai"], results["words"]),
+        "other_models_flagged": others,
+    }  # fmt: skip
+
+
+def _first_flag(stats: duckdb.DuckDBPyConnection, kind: str, case: Case) -> dict[str, Any]:
+    """The earliest flag on an investigated model whose years overlap the investigated ones."""
+    rows = stats.execute(
+        """SELECT corrected_month, alone_month, source, cohort_id, reports FROM hypothesis
+        WHERE source_kind = ? AND first_year <= ? AND last_year >= ?
+          AND list_contains(?, make || '|' || family)
+        ORDER BY corrected_month NULLS LAST, alone_month NULLS LAST, last_year - first_year,
+          cohort_id, source""",
+        [kind, case.last_year, case.first_year, ["|".join(v) for v in case.vehicles]],
+    ).fetchall()
+    if not rows:
+        return {"result": "MISS", "month": None, "months_ahead": None, "source": None,
+                "cohort_id": None}  # fmt: skip
+    corrected, alone, source, cohort_id, _ = rows[0]
+    month = corrected or alone
+    return {
+        "result": "HIT" if corrected else "WEAK" if alone else "MISS",
+        "month": month,
+        "months_ahead": _months_ahead(month, case.opened) if month else None,
+        "source": source if month else None,
+        "cohort_id": cohort_id if month else None,
+    }
+
+
+def _other_models(stats: duckdb.DuckDBPyConnection, case: Case) -> dict[str, int]:
+    """How many models outside the investigation each search also flagged."""
+    counts = dict(
+        stats.execute(
+            """SELECT source_kind, count(DISTINCT make || '|' || family) FROM hypothesis
+            WHERE corrected_month IS NOT NULL AND NOT list_contains(?, make || '|' || family)
+            GROUP BY 1""",
+            [["|".join(v) for v in case.vehicles]],
+        ).fetchall()
+    )
+    kinds = {"ai": "MECHANISM", "codes": "COMPONENT", "words": "KEYWORD"}
+    return {name: counts.get(kind, 0) for name, kind in kinds.items()}
+
+
+def _compare(ours: dict[str, Any], theirs: dict[str, Any]) -> str:
+    """Only corrected flags count. The earlier one wins and the same month is a tie."""
+    a, b = (x["month"] if x["result"] == "HIT" else None for x in (ours, theirs))
+    if a == b:
+        return "TIE" if a else "BOTH_MISS"
+    if b is None or (a is not None and a < b):
+        return "AI_FIRST"
+    return "BASELINE_FIRST"
+
+
+def _months_ahead(month: str, opened: date) -> int:
+    year, number = (int(x) for x in month.split("-"))
+    return (opened.year - year) * 12 + opened.month - number
+
+
+def _depths(labels: tuple[str, ...]) -> set[str]:
+    """Each label and every broader label above it."""
+    found = set()
+    for label in labels:
+        parts = [p.strip() for p in label.split(":")]
+        found |= {":".join(parts[:n]) for n in range(1, len(parts) + 1)}
+    return found
