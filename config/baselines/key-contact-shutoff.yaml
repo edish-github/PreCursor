@@ -1,0 +1,7 @@
+# Keyword baseline: what a careful analyst could do with text search alone.
+# Both patterns must match the same complaint. Written with hindsight, like the mechanism.
+mechanism: key-contact-shutoff
+fixed_on: 2026-12-24
+all_of:
+  - (KNEE|LEG|KEY ?CHAIN|KEY ?RING|KEYS?|IGNITION)\W+(?:\w+\W+){0,6}(TOUCH|BUMP|HIT|BRUSH|CONTACT|KNOCK|HITS)|(TOUCH|BUMP|HIT|BRUSH|CONTACT|KNOCK)\w*\W+(?:\w+\W+){0,6}(KEY|IGNITION)
+  - (SHUT|TURN|CUT|KILL|STALL|DIED|DIES|QUIT)
