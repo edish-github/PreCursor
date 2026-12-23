@@ -1,0 +1,370 @@
+"""From checked answers to the results file, the dossier and the API.
+
+The complaints, recalls and quotes are real. The model answers are written here, and the
+statistical thresholds are lowered so that 33 complaints can reach every branch. The dates this
+produces mean nothing outside these tests.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Iterator
+from datetime import date
+from pathlib import Path
+
+import duckdb
+import pytest
+from fastapi.testclient import TestClient
+
+from conftest import register
+from precursor.api.app import create_app
+from precursor.api.evidence import segments
+from precursor.bench import _compare, _months_ahead
+from precursor.chains import explained_links, reported_links
+from precursor.config import Config
+from precursor.corpus import by_key, connect, default_masker, mask
+from precursor.dossier import SignalFacts, statements
+from precursor.ledger.build import build_ledger
+from precursor.masking import redact
+from precursor.quotes import Span
+from precursor.reader import screen
+from precursor.reader.client import ArtifactStore, Reply, Request, artifact_store
+from precursor.reader.detail import Detail, Mark
+from precursor.reader.run import Stage, _write, readings_path
+from precursor.release.build import build_release
+from precursor.release.trust import exact_interval
+from precursor.signatures import load_mechanisms
+from precursor.stats.run import run_stats
+
+MECHANISM = load_mechanisms()["key-contact-shutoff"]
+JEEP = "key-contact-shutoff--jeep-grand-cherokee"
+# failure words, condition words
+QUOTES = {
+    "10101116": ("THIS CAUSED THE VEHICLE TO SHUT OFF", "KNEE WOULD HIT THE IGNITION SWITCH"),
+    "10103300": ("THIS CAUSED THE VEHICLE TO SHUT DOWN", "KNEES HIT AGAINST THE IGNITION"),
+    "10116788": ("CAR TURNED OFF", "HIS KNEE BUMPED THE KEY"),
+    "10128091": ("THE IGNITION CAN BE TURNED OFF WHILE IN GEAR", "WITH A BRUSH OF THE KNEE"),
+    "10128093": ("THE IGNITION CAN BE TURNED OFF WHILE IN GEAR", "WITH A BRUSH OF THE KNEE"),
+    "10131310": ("THE ENGINE TURNING OFF", "KNEE HITS THE IGNITION"),
+    "10134151": ("THE ENGINE DIED", "BUMPED THE KNEE UNDER THE STEERING COLUMN"),
+    "10145959": ("ENOUGH TO TURN THE CAR OFF", "BRUSHING THE KEY CHAIN WITH MY LEG"),
+}
+NOT_REPORTED = ("10480814", "10299188", "10197022")
+
+
+def write_answers(config: Config) -> None:
+    """Pass hand-written answers through the real checks, then store them as two readers."""
+    store: ArtifactStore = artifact_store(config)
+    masker = default_masker()
+    with connect(config) as con:
+        complaints = by_key(con, [*QUOTES, *NOT_REPORTED])
+    batch = [screen.Item(c, mask(masker, c)) for c in complaints]
+    answers = []
+    for n, item in enumerate(batch, 1):
+        failure, condition = QUOTES.get(item.complaint.incident_key, ("", ""))
+        verdict = "yes" if failure else "no"
+        answers.append(
+            {"n": n, "verdict": verdict, "denied": item.complaint.incident_key == "10480814",
+             "failure_quote": failure, "condition_quote": condition}
+        )  # fmt: skip
+    for stage, model in ((Stage.SCREEN, "gemini-first"), (Stage.SECOND, "gemini-second")):
+        text = json.dumps({"answers": answers})
+        request = Request(model, "test", "s", "u", {}, 10)
+        raw = {"candidates": [{"content": {"parts": [{"text": text}]}, "finishReason": "STOP"}]}
+        store.put(request, raw, 0.1)
+        readings, missing = screen.check(
+            Reply(request.id, model, None, text, "STOP", 0, 0), batch, MECHANISM
+        )
+        assert not missing
+        wanted = readings if stage is Stage.SCREEN else [r for r in readings if r.verdict == "yes"]
+        _write(readings_path(config, MECHANISM, stage), wanted)
+
+
+@pytest.fixture(scope="module")
+def released(tmp_path_factory: pytest.TempPathFactory) -> Config:
+    from precursor.config import load_config
+
+    config = load_config()
+    lowered = config.statistics.model_copy(
+        update={"cohort_min_complaints": 2, "alpha": 0.9, "fdr_q": 1.0}
+    )
+    config = config.model_copy(
+        update={"data_dir": tmp_path_factory.mktemp("release"), "statistics": lowered}
+    )
+    register(config)
+    build_ledger(config)
+    write_answers(config)
+    run_stats(config, MECHANISM)
+    build_release(config, [MECHANISM])
+    return config
+
+
+@pytest.fixture(scope="module")
+def results(released: Config) -> Path:
+    return released.data / "release" / "results.sqlite"
+
+
+@pytest.fixture(scope="module")
+def api(results: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterator[TestClient]:
+    with TestClient(create_app(results, tmp_path_factory.mktemp("d") / "decisions.sqlite")) as c:
+        yield c
+
+
+def get(api: TestClient, path: str, status: int = 200) -> dict[str, object]:
+    response = api.get(f"/api/v1{path}")
+    assert response.status_code == status, response.text
+    found: dict[str, object] = response.json()
+    return found
+
+
+# The results file ---------------------------------------------------------------------------
+
+
+def test_every_stored_quote_is_the_owners_exact_words(results: Path) -> None:
+    con = sqlite3.connect(results)
+    rows = con.execute(
+        "SELECT text, start, stop, quote FROM span JOIN complaint ON key = complaint_key"
+    ).fetchall()
+    assert len(rows) == 2 * len(QUOTES)
+    for text, start, stop, quote in rows:
+        assert text[start:stop] == quote
+
+
+def test_only_agreed_complaints_count(results: Path) -> None:
+    con = sqlite3.connect(results)
+    counted = {k for (k,) in con.execute(
+        "SELECT complaint_key FROM decision WHERE outcome = 'COUNTED'")}  # fmt: skip
+    assert counted == set(QUOTES)
+
+
+def test_no_private_details_are_published(results: Path) -> None:
+    con = sqlite3.connect(results)
+    for table, column in (("complaint", "text"), ("document", "remedy"), ("document", "defect")):
+        for (text,) in con.execute(f"SELECT {column} FROM {table}"):
+            assert redact(text) == text
+
+
+def test_building_twice_gives_the_same_content(released: Config, results: Path) -> None:
+    def content() -> list[str]:
+        con = sqlite3.connect(results)
+        return [line for line in con.iterdump() if "built_at" not in line]
+
+    before = content()
+    build_release(released, [MECHANISM])
+    assert content() == before
+
+
+# The evidence gate (AT-7) -------------------------------------------------------------------
+
+
+def test_thin_evidence_abstains_with_reasons(api: TestClient) -> None:
+    items = {i["id"]: i for i in get(api, "/signals")["items"]}  # type: ignore[attr-defined]
+    cobalt = items["key-contact-shutoff--chevrolet-cobalt"]
+    assert cobalt["reports"] == 2
+    assert cobalt["state"] == "ABSTAINED"
+    assert "LOW_SUPPORT" in cobalt["codes"]
+    assert items[JEEP]["state"] == "FLAGGED"
+    assert items[JEEP]["position"] == 1
+
+
+# The dossier --------------------------------------------------------------------------------
+
+
+def test_every_dossier_sentence_points_at_something_stored(api: TestClient, results: Path) -> None:
+    con = sqlite3.connect(results)
+    complaints = {k for (k,) in con.execute("SELECT key FROM complaint")}
+    recalls = {k for (k,) in con.execute("SELECT number FROM document")}
+    cohorts = {k for (k,) in con.execute("SELECT cohort_id FROM cohort")}
+    labels = {k for (k,) in con.execute("SELECT label FROM baseline")}
+    known = {"complaint": complaints, "recall": recalls, "test": cohorts, "baseline": labels,
+             "mechanism": {MECHANISM.id}}  # fmt: skip
+    rows = con.execute("SELECT text, refs FROM statement").fetchall()
+    assert rows
+    for text, refs in rows:
+        assert json.loads(refs), text
+        for ref in json.loads(refs):
+            assert ref["id"] in known[ref["type"]], text
+    sections = get(api, f"/signals/{JEEP}/dossier")["sections"]
+    said = [x["text"] for x in sections["AGAINST"]]  # type: ignore[index]
+    assert any("may come from the same person" in s for s in said)  # 10128091 and 10128093
+    assert all(sections.values())  # type: ignore[attr-defined]
+
+
+def test_a_sentence_without_evidence_is_refused() -> None:
+    facts = SignalFacts(
+        mechanism=MECHANISM, make="JEEP", family="COMMANDER", first_year=2006, last_year=2006,
+        state="ABSTAINED", codes=(), alone=None, corrected=None, cohort_id="", complaints=0,
+        reports=0, reports_when_flagged=None, first_month=None, keys=(), links=(), baselines=(),
+        recall=None, known=(), decisions=(), details=(),
+    )  # fmt: skip
+    with pytest.raises(ValueError, match="no evidence"):
+        statements(facts)
+
+
+# Links between failures ---------------------------------------------------------------------
+
+
+def detail(key: str, *marks: tuple[str, str]) -> Detail:
+    span = Span(0, 1, "x", False)
+    return Detail(key, "t", "m", "a", tuple(Mark(k, v, span) for k, v in marks), ())
+
+
+def test_reported_together_needs_three_complaints_and_gives_no_order() -> None:
+    both = (("FAILURE", "PROPULSION:LOSS"), ("FAILURE", "BRAKING:LOSS"))
+    (two,) = reported_links("PROPULSION", [detail("a", *both), detail("b", *both)], 3)
+    assert two.status == "REJECTED_UNSUPPORTED"
+    details = [detail(k, *both) for k in "aabc"]
+    (three,) = reported_links("PROPULSION", details, 3)
+    assert (three.type, three.status, three.incidents) == ("CO_REPORTED", "ACTIVE", ("a", "b", "c"))
+
+
+def test_an_order_needs_both_failures_quoted_in_the_same_complaint() -> None:
+    order = ("ORDER", "PROPULSION>BRAKING")
+    only_one_end = [detail(k, ("FAILURE", "PROPULSION:LOSS"), order) for k in "abc"]
+    assert reported_links("PROPULSION", only_one_end, 3) == []
+    ends = (("FAILURE", "PROPULSION:LOSS"), ("FAILURE", "BRAKING:LOSS"), order)
+    kinds = {x.type for x in reported_links("PROPULSION", [detail(k, *ends) for k in "abc"], 3)}
+    assert kinds == {"CO_REPORTED", "REPORTED_SEQUENCE"}
+
+
+def test_explanations_come_from_the_stored_recall(released: Config) -> None:
+    with connect(released) as con:
+        links = explained_links(con, MECHANISM.id)
+        assert links
+        assert all(x.document and x.document.visible_from.year == 2014 for x in links)
+        assert explained_links(con, "bench-pe25008") == []
+
+
+def test_an_altered_explanation_quote_stops_the_build() -> None:
+    con = duckdb.connect()
+    con.execute("CREATE TABLE recall(campaign VARCHAR, visible_from DATE, defect VARCHAR,"
+                " consequence VARCHAR)")  # fmt: skip
+    con.execute("INSERT INTO recall VALUES ('14V047000', DATE '2014-02-11', 'other', 'words')")
+    with pytest.raises(ValueError, match="not in recall"):
+        explained_links(con, MECHANISM.id)
+
+
+# Past views ---------------------------------------------------------------------------------
+
+
+def test_nothing_later_than_the_chosen_month_is_shown(api: TestClient) -> None:
+    month = "2005-04"
+    timeline = get(api, f"/signals/{JEEP}/timeline?as_of={month}")
+    reports = timeline["reports"]
+    assert [r["key"] for r in reports] == ["10101116", "10103300", "10116788"]  # type: ignore[attr-defined]
+    assert all(x["month"] <= month for x in timeline["looks"])  # type: ignore[attr-defined]
+    assert all(x["day"][:7] <= month for x in timeline["events"])  # type: ignore[attr-defined]
+    chain = get(api, f"/signals/{JEEP}/chain?as_of={month}")
+    assert chain["links"] == []
+    assert get(api, f"/signals/{JEEP}/chain?as_of=2014-08")["links"]
+    get(api, f"/documents/14V438000?as_of={month}", 404)
+    assert get(api, "/documents/14V438000")["visible_from"] == "2014-07-21"
+
+
+def test_the_past_queue_does_not_leak_the_future(api: TestClient) -> None:
+    past = get(api, "/signals?as_of=2005-07")
+    assert past["items"][0]["id"] == JEEP  # type: ignore[attr-defined]
+    for item in past["items"]:  # type: ignore[attr-defined]
+        assert item["recalled_later"] is None and item["months_ahead"] is None
+        assert item["severity"] is None and item["hypothesis"] is None
+    assert get(api, "/signals?as_of=2004-01")["items"] == []
+
+
+# The rest of the API ------------------------------------------------------------------------
+
+
+def test_marked_pieces_join_back_into_the_text(api: TestClient) -> None:
+    text = "ABCDEFGH"
+    spans = [{"start": 1, "stop": 5}, {"start": 3, "stop": 6}]
+    pieces = segments(text, spans)
+    assert "".join(p["text"] for p in pieces) == text
+    assert [p["marks"] for p in pieces] == [[], [0], [0, 1], [1], []]
+    assert segments("", []) == []
+    complaint = get(api, "/complaints/10101116")
+    assert complaint["source_url"].endswith("odinumber=10101116")  # type: ignore[attr-defined]
+    marks = complaint["marks"]
+    assert {m["kind"] for m in marks} == {"MECHANISM", "CONDITION"}  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize(
+    ("path", "status", "code"),
+    [
+        ("/signals/none", 404, "NOT_FOUND"),
+        ("/complaints/1", 404, "NOT_FOUND"),
+        ("/trust?mechanism=none", 404, "NOT_FOUND"),
+        ("/nowhere", 404, "NOT_FOUND"),
+        ("/signals?limit=1000", 422, "VALIDATION"),
+        ("/signals?as_of=2005-13", 422, "VALIDATION"),
+        ("/explore?text=a", 422, "VALIDATION"),
+    ],
+)
+def test_errors_share_one_shape(api: TestClient, path: str, status: int, code: str) -> None:
+    error = get(api, path, status)["error"]
+    assert error["code"] == code  # type: ignore[index]
+    assert error["message"]  # type: ignore[index]
+
+
+@pytest.mark.parametrize("text", ['" OR 1=1', "knee AND", "NEAR(knee", "*", "'; DROP TABLE signal"])
+def test_search_text_is_never_run_as_a_query(api: TestClient, text: str) -> None:
+    assert api.get("/api/v1/explore", params={"text": text.ljust(2)}).status_code == 200
+
+
+def test_plain_words_find_the_mechanism(api: TestClient) -> None:
+    body = {"text": "my knee hit the key ring and the engine died"}
+    draft = api.post("/api/v1/mechanisms:draft", json=body).json()
+    assert draft["suggested"]["FUNCTION"][0]["node"] == "IGNITION_KEY_CONTROL"
+    assert draft["studied"][0]["id"] == MECHANISM.id
+    found = api.post("/api/v1/mechanisms:search", json={"mechanism_id": MECHANISM.id}).json()
+    assert found["vehicles"][0]["signal_id"] == JEEP
+    nothing = api.post("/api/v1/mechanisms:search", json={"words": ["submarine"]}).json()
+    assert nothing["status"] == "NO_EVIDENCE"
+    assert api.post("/api/v1/mechanisms:search", json={}).status_code == 422
+
+
+def test_decisions_are_kept_and_never_edited(api: TestClient) -> None:
+    path = f"/api/v1/signals/{JEEP}/decisions"
+    version = api.get(f"/api/v1/signals/{JEEP}/dossier").json()["version"]
+    body = {"dossier_version": version, "analyst": "Test", "decision": "MONITOR",
+            "reasons": ["NEEDS_MORE_REPORTS"]}  # fmt: skip
+    first = api.post(path, json=body)
+    assert first.status_code == 201
+    second = api.post(path, json=body | {"decision": "ESCALATE"}).json()
+    assert second["supersedes"] == first.json()["id"]
+    assert [d["decision"] for d in api.get(path).json()["items"]] == ["ESCALATE", "MONITOR"]
+    assert api.post(path, json=body | {"dossier_version": "old"}).status_code == 409
+    assert api.post(path, json=body | {"reasons": []}).status_code == 422
+
+
+def test_the_hosted_site_stores_no_decisions(results: Path) -> None:
+    with TestClient(create_app(results)) as hosted:
+        assert hosted.get(f"/api/v1/signals/{JEEP}/decisions").status_code == 403
+
+
+# Measurements and the benchmark -------------------------------------------------------------
+
+
+def test_intervals_match_published_values() -> None:
+    # Clopper-Pearson for 0 of 1,000 and 5 of 10.
+    assert exact_interval(0, 1000) == pytest.approx((0.0, 0.003682), abs=1e-6)
+    assert exact_interval(5, 10) == pytest.approx((0.187086, 0.812914), abs=1e-6)
+
+
+def test_who_flagged_first() -> None:
+    def flag(result: str, month: str | None) -> dict[str, object]:
+        return {"result": result, "month": month}
+
+    hit = flag("HIT", "2015-03")
+    assert _compare(hit, flag("HIT", "2015-04")) == "AI_FIRST"
+    assert _compare(hit, flag("HIT", "2015-02")) == "BASELINE_FIRST"
+    assert _compare(hit, hit) == "TIE"
+    assert _compare(hit, flag("WEAK", "2014-01")) == "AI_FIRST"  # an uncorrected flag is no flag
+    assert _compare(flag("MISS", None), flag("WEAK", "2014-01")) == "BOTH_MISS"
+    assert _months_ahead("2014-11", date(2015, 2, 20)) == 3
+
+
+def test_flagged_dossiers_name_the_month_they_were_flagged(api: TestClient) -> None:
+    signal = get(api, f"/signals/{JEEP}")
+    assert signal["recalled_later"] == "14V438000"
+    line = get(api, f"/signals/{JEEP}/dossier")["sections"]["FOR"][1]  # type: ignore[index]
+    assert "after correcting for every vehicle" in line["text"]

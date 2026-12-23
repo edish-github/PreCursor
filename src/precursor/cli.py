@@ -8,9 +8,10 @@ from concurrent.futures import ThreadPoolExecutor
 import typer
 
 from precursor.adapters.nhtsa import SOURCES, SnapshotRegistry, fetch
+from precursor.bench import run_benchmark
 from precursor.config import load_config
 from precursor.ledger.build import build_ledger
-from precursor.reader.run import Stage, client_for, run_stage
+from precursor.reader.run import Stage, client_for, fully_read, run_stage
 from precursor.release.build import build_release
 from precursor.runs import record_run
 from precursor.signatures import load_mechanisms
@@ -80,6 +81,9 @@ def stats(mechanism_id: str) -> None:
     """Test every vehicle cohort for the mechanism, keywords and every component code."""
     config = load_config()
     mechanism = load_mechanisms()[mechanism_id]
+    if not fully_read(config, mechanism):
+        typer.echo("Not every candidate has been read, so results would be misleading.", err=True)
+        raise typer.Exit(1)
     with record_run(config, "stats", mechanism=mechanism_id) as run:
         run["metrics"] = run_stats(config, mechanism)
         typer.echo("source                                     cohorts  models  later recalled")
@@ -88,6 +92,21 @@ def stats(mechanism_id: str) -> None:
                 f"{row['source'][:42]:42} {row['cohorts']:7} {row['models']:7}"
                 f" {row['later_recalled']:7}"
             )
+
+
+@app.command()
+def bench() -> None:
+    """Test and score every benchmark case that has been fully read."""
+    config = load_config()
+    with record_run(config, "bench") as run:
+        run["metrics"]["cases"] = rows = run_benchmark(config)
+        for row in rows:
+            line = f"{row['action_number']}  {row['title'][:48]:48}  {row['status']}"
+            if row["status"] == "RUN":
+                for name in ("ai", "codes", "words"):
+                    line += f"  {name} {row[name]['result']} {row[name]['months_ahead']}"
+                line += f"  {row['against_codes']}  others {row['other_models_flagged']}"
+            typer.echo(line)
 
 
 @app.command()

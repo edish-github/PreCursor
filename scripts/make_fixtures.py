@@ -6,6 +6,8 @@ Run once after `precursor ingest`; the output is committed.
 
 import gzip
 
+import yaml
+
 from precursor.adapters.nhtsa import SOURCES, ReadReport, SnapshotRegistry, read_lines
 from precursor.config import ROOT, load_config
 
@@ -27,7 +29,13 @@ COMPLAINTS = {
     "6900627", "539055",  # one number covering two vehicles, before the 2002 change
 }  # fmt: skip
 ACTIONS = {"PE14017"}
-CAMPAIGNS = {"14V438000", "14V047000", "14V373000", "11V139000"}
+ANSWER_KEY = yaml.safe_load((ROOT / "refs" / "recall_matches.yaml").read_text())
+CAMPAIGNS = {
+    campaign
+    for key, entry in ANSWER_KEY.items()
+    if key != "version"
+    for campaign in (*entry["matches"], *entry["rejected"])
+}
 WANTED = {"cmpl": ("odino", COMPLAINTS), "inv": ("nhtsa_action_number", ACTIONS)}
 
 
