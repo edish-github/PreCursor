@@ -6,22 +6,46 @@ the replay client at any time.
 
 from __future__ import annotations
 
+import itertools
 import json
+import random
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
 from precursor.config import Config, ReaderModel
 from precursor.corpus import Complaint, connect, default_masker, mask, narratives
 from precursor.quotes import Span
-from precursor.reader.client import HostedClient, ModelClient, ReplayClient, artifact_store
+from precursor.reader import detail, screen
+from precursor.reader.client import (
+    HostedClient,
+    ModelClient,
+    ReplayClient,
+    Reply,
+    Request,
+    artifact_store,
+)
+from precursor.reader.decide import Decision, decide, needs_second, needs_tie_breaker
+from precursor.reader.detail import Detail, Mark
 from precursor.reader.pacing import run_all
-from precursor.reader.screen import Item, Reading, batches, build_request, check
+from precursor.reader.screen import Item, Reading, batches
 from precursor.signatures import Mechanism
 
 RETRY_BATCH = 10
+
+
+class Stage(StrEnum):
+    """In the order they run."""
+
+    SCREEN = "screen"  # every candidate
+    REJECTS = "rejects"  # a random sample the filter skipped, to measure its miss rate
+    SECOND = "second"  # another model checks everything not clearly rejected
+    AUDIT = "audit"  # another model checks a random sample of the first reader's "no" answers
+    TIE_BREAKER = "tie_breaker"  # a third model settles disagreements
+    DETAIL = "detail"  # what else the counted complaints report
 
 
 def readings_path(config: Config, mechanism: Mechanism, stage: str) -> Path:
@@ -48,6 +72,55 @@ def rejects(config: Config, mechanism: Mechanism) -> list[Complaint]:
         )  # fmt: skip
 
 
+def run_stage(
+    config: Config,
+    client: ModelClient,
+    mechanism: Mechanism,
+    stage: Stage,
+    log: Callable[[str], None],
+) -> dict[str, Any]:
+    readers = config.reader
+    if stage is Stage.REJECTS:
+        return read(
+            config, client, readers.screen, mechanism, rejects(config, mechanism), stage, log
+        )
+    everything = candidates(config, mechanism)
+    if stage is Stage.SCREEN:
+        return read(config, client, readers.screen, mechanism, everything, stage, log)
+
+    first = load_readings(config, mechanism, Stage.SCREEN)
+    if not first:
+        raise RuntimeError("run the screen stage first")
+    if stage is Stage.SECOND:
+        wanted, reader = needs_second(first), readers.second
+    elif stage is Stage.AUDIT:
+        negatives = sorted(k for k, r in first.items() if r.raw_verdict == "no")
+        size = min(readers.negative_audit, len(negatives))
+        wanted = random.Random(config.seed).sample(negatives, size)  # noqa: S311
+        reader = readers.second
+    elif stage is Stage.TIE_BREAKER:
+        wanted = needs_tie_breaker(first, load_readings(config, mechanism, Stage.SECOND))
+        reader = readers.tie_breaker
+    else:
+        decisions = load_decisions(config, mechanism)
+        wanted = [k for k, d in decisions.items() if d.outcome == "COUNTED"]
+        reader = readers.detail
+    keys = set(wanted)
+    chosen = [c for c in everything if f"{c.incident_key}|{c.text_sha256}" in keys]
+    if stage is Stage.DETAIL:
+        return read_detail(config, client, reader, mechanism, chosen, log)
+    return read(config, client, reader, mechanism, chosen, stage, log)
+
+
+def load_decisions(config: Config, mechanism: Mechanism) -> dict[str, Decision]:
+    return decide(
+        *(
+            load_readings(config, mechanism, stage)
+            for stage in (Stage.SCREEN, Stage.SECOND, Stage.TIE_BREAKER)
+        )
+    )
+
+
 def read(
     config: Config,
     client: ModelClient,
@@ -57,54 +130,100 @@ def read(
     stage: str,
     log: Callable[[str], None],
 ) -> dict[str, Any]:
-    masker = default_masker()
-    items = [Item(c, mask(masker, c)) for c in complaints]
-    readings: list[Reading] = []
-    summary: dict[str, Any] = {"stage": stage, "model": reader.model, "complaints": len(items)}
-
-    pending, stopped = items, None
-    for size in (reader.batch_size, RETRY_BATCH):
-        if not pending or stopped:
-            break
-        groups = batches(pending, size, config.seed)
-        requests = [build_request(reader.model, mechanism, g, reader.thinking) for g in groups]
-        done = 0
-
-        def progress(_: object, total: int = len(requests)) -> None:
-            nonlocal done
-            done += 1
-            if done % 25 == 0 or done == total:
-                log(f"{stage}: {done}/{total} requests")
-
-        outcome = run_all(client, requests, per_minute=reader.per_minute, on_reply=progress)
-        stopped = outcome.stopped
-        summary["requests"] = summary.get("requests", 0) + len(outcome.replies)
-        summary["tokens"] = summary.get("tokens", 0) + sum(
-            r.input_tokens + r.output_tokens for r in outcome.replies.values()
-        )
-        pending = []
-        for request, group in zip(requests, groups, strict=True):
-            reply = outcome.replies.get(request.id)
-            if reply is None:
-                pending += group
-            else:
-                good, missing = check(reply, group, mechanism)
-                readings += good
-                pending += missing
-
-    path = readings_path(config, mechanism, stage)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    readings.sort(key=lambda r: (r.incident_key, r.text_sha256))
-    path.write_text("".join(json.dumps(asdict(r), sort_keys=True) + "\n" for r in readings))
-    summary |= {
-        "read": len(readings),
-        "unread": len(pending),
-        "stopped": stopped,
+    """Verdict on the mechanism for each complaint, written to the stage's readings file."""
+    readings, summary = _ask(
+        config, client, reader, complaints, stage, log,
+        lambda batch: screen.build_request(reader.model, mechanism, batch, reader.thinking),
+        lambda reply, batch: screen.check(reply, batch, mechanism),
+    )  # fmt: skip
+    _write(readings_path(config, mechanism, stage), readings)
+    return summary | {
         "raw_verdicts": dict(Counter(r.raw_verdict for r in readings)),
         "verdicts": dict(Counter(r.verdict for r in readings)),
         "rejected": dict(Counter(code for r in readings for code in r.rejected)),
     }
-    return summary
+
+
+def read_detail(
+    config: Config,
+    client: ModelClient,
+    reader: ReaderModel,
+    mechanism: Mechanism,
+    complaints: list[Complaint],
+    log: Callable[[str], None],
+) -> dict[str, Any]:
+    """Everything else each confirmed complaint reports."""
+    details, summary = _ask(
+        config, client, reader, complaints, "detail", log,
+        lambda batch: detail.build_request(reader.model, batch, reader.thinking),
+        detail.check,
+    )  # fmt: skip
+    _write(readings_path(config, mechanism, "detail"), details)
+    return summary | {
+        "marks": dict(Counter(m.kind for d in details for m in d.marks)),
+        "rejected": dict(Counter(code for d in details for code in d.rejected)),
+    }
+
+
+def _ask[T: (Reading, Detail)](
+    config: Config,
+    client: ModelClient,
+    reader: ReaderModel,
+    complaints: list[Complaint],
+    stage: str,
+    log: Callable[[str], None],
+    build: Callable[[list[Item]], Request],
+    check: Callable[[Reply, list[Item]], tuple[list[T], list[Item]]],
+) -> tuple[list[T], dict[str, Any]]:
+    """Send everything in batches, then give anything skipped one more try in smaller ones."""
+    masker = default_masker()
+    pending = [Item(c, mask(masker, c)) for c in complaints]
+    results: list[T] = []
+    requests_done = tokens = 0
+    stopped = None
+    sizes = (reader.batch_size, min(RETRY_BATCH, reader.batch_size))
+    for attempt, size in enumerate(sizes):
+        if not pending or stopped:
+            break
+        groups = batches(pending, size, config.seed + attempt)
+        requests = [build(g) for g in groups]
+        outcome = run_all(
+            client,
+            requests,
+            per_minute=reader.per_minute,
+            on_reply=_progress(stage, len(requests), log),
+        )
+        stopped = outcome.stopped
+        requests_done += len(outcome.replies)
+        tokens += sum(r.input_tokens + r.output_tokens for r in outcome.replies.values())
+        pending = []
+        for request, group in zip(requests, groups, strict=True):
+            reply = outcome.replies.get(request.id)
+            good, missing = check(reply, group) if reply else ([], group)
+            results += good
+            pending += missing
+    results.sort(key=lambda r: (r.incident_key, r.text_sha256))
+    return results, {
+        "stage": stage, "model": reader.model, "complaints": len(complaints),
+        "requests": requests_done, "tokens": tokens, "read": len(results),
+        "unread": len(pending), "stopped": stopped,
+    }  # fmt: skip
+
+
+def _progress(stage: str, total: int, log: Callable[[str], None]) -> Callable[[Reply], None]:
+    count = itertools.count(1)
+
+    def report(_: Reply) -> None:
+        done = next(count)
+        if done % 25 == 0 or done == total:
+            log(f"{stage}: {done}/{total} requests")
+
+    return report
+
+
+def _write(path: Path, records: Sequence[Reading | Detail]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(asdict(r), sort_keys=True) + "\n" for r in records))
 
 
 def load_readings(config: Config, mechanism: Mechanism, stage: str) -> dict[str, Reading]:
@@ -120,4 +239,17 @@ def load_readings(config: Config, mechanism: Mechanism, stage: str) -> dict[str,
         raw["rejected"] = tuple(raw["rejected"])
         reading = Reading(**raw)
         found[f"{reading.incident_key}|{reading.text_sha256}"] = reading
+    return found
+
+
+def load_details(config: Config, mechanism: Mechanism) -> dict[str, Detail]:
+    path = readings_path(config, mechanism, "detail")
+    if not path.exists():
+        return {}
+    found = {}
+    for line in path.read_text().splitlines():
+        raw = json.loads(line)
+        marks = tuple(Mark(m["kind"], m["value"], Span(**m["span"])) for m in raw["marks"])
+        item = Detail(**{**raw, "marks": marks, "rejected": tuple(raw["rejected"])})
+        found[f"{item.incident_key}|{item.text_sha256}"] = item
     return found

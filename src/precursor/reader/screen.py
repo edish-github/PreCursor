@@ -98,17 +98,20 @@ def batches(items: Iterable[Item], size: int, seed: int) -> list[list[Item]]:
     return [ordered[i : i + size] for i in range(0, len(ordered), size)]
 
 
+def complaint_block(batch: Sequence[Item]) -> str:
+    return "\n\n".join(
+        f'<complaint n="{n}">\n{item.masked.text}\n</complaint>' for n, item in enumerate(batch, 1)
+    )
+
+
 def build_request(
     model: str, mechanism: Mechanism, batch: Sequence[Item], thinking: str | None = None
 ) -> Request:
-    body = "\n\n".join(
-        f'<complaint n="{n}">\n{item.masked.text}\n</complaint>' for n, item in enumerate(batch, 1)
-    )
     return Request(
         model=model,
         prompt_version=PROMPT_VERSION,
         system=system_prompt(mechanism),
-        user=body,
+        user=complaint_block(batch),
         schema=schema(),
         max_output_tokens=2000 + 220 * len(batch) + (12000 if thinking else 0),
         thinking=thinking,
