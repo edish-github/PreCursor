@@ -49,7 +49,9 @@ def narratives(
     limit: int = 0,
     seed: int = 0,
 ) -> Iterator[Complaint]:
-    """In-scope narratives that pass the filter, or a seeded random sample of those that don't.
+    """In-scope narratives that pass the filter, or those that don't.
+
+    With a limit, a random sample chosen by a hash of the complaint number alone.
 
     The filter is applied to the narrative text alone.
     """

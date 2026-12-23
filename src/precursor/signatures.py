@@ -71,6 +71,7 @@ class Mechanism(Strict):
     includes: tuple[str, ...] = Field(min_length=1)
     excludes: tuple[str, ...] = Field(min_length=1)
     filter: CandidateFilter
+    read_limit: int | None = None  # read a random sample when the filter selects more
     scope: Scope
     examples: tuple[str, ...]
 
@@ -97,5 +98,7 @@ def load_mechanism(path: Path) -> Mechanism:
 
 
 def load_mechanisms() -> dict[str, Mechanism]:
-    found = [load_mechanism(p) for p in sorted((ROOT / "config" / "mechanisms").glob("*.yaml"))]
+    """The product's own mechanisms, plus the ones written for benchmark cases."""
+    folders = (ROOT / "config" / "mechanisms", ROOT / "benchmark" / "cases")
+    found = [load_mechanism(p) for folder in folders for p in sorted(folder.glob("*.yaml"))]
     return {m.id: m for m in found}

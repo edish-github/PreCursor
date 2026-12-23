@@ -59,7 +59,8 @@ def client_for(config: Config, *, replay: bool) -> ModelClient:
 
 def candidates(config: Config, mechanism: Mechanism) -> list[Complaint]:
     with connect(config) as con:
-        return list(narratives(con, mechanism, candidates=True))
+        limit = mechanism.read_limit or 0
+        return list(narratives(con, mechanism, candidates=True, limit=limit, seed=config.seed))
 
 
 def rejects(config: Config, mechanism: Mechanism) -> list[Complaint]:
