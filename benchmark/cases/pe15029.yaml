@@ -1,0 +1,33 @@
+id: bench-pe15029
+version: 1
+title: Airbag control module fails
+fixed_on: 2026-12-24
+author: Drafted by an AI assistant
+origin: 'Written from the subject line of PE15029 alone: "SRS Control Module Failure". May be known to
+  the AI from training.'
+function: OCCUPANT_RESTRAINT_DEPLOYMENT
+mode: LOSS
+condition: null
+definition: The airbag (SRS) control module fails, so the airbag system is switched off or reports a fault.
+includes:
+- A dealer, mechanic or scan tool says the SRS or airbag control module or unit has failed or must be
+  replaced.
+- The airbag warning light stays on and the control module is named as the reason.
+excludes:
+- The airbag light is on and no module is mentioned.
+- A seat sensor, seat belt buckle, clock spring or wiring is named as the cause instead.
+- Airbags not deploying in a crash with no module fault mentioned.
+filter:
+  any_word_starting_with:
+  - SRS
+  - AIRBAG
+  - AIR BAG
+  - AIR-BAG
+read_limit: 2000
+scope:
+  visible_from: 2012-08-01
+  visible_to: 2015-07-31
+  model_years:
+  - 2008
+  - 2010
+examples: []

@@ -1,0 +1,30 @@
+id: bench-pe24020
+version: 1
+title: Inner tie rod fails
+fixed_on: 2026-12-24
+author: Drafted by an AI assistant
+origin: 'Written from the subject line of PE24020 alone: "2021 Nissan Rogue Inner Tie Rod Failures". May
+  be known to the AI from training.'
+function: STEERING_CONTROL
+mode: LOSS
+condition: null
+definition: An inner tie rod bends, breaks or comes apart, affecting steering.
+includes:
+- A tie rod is said to be bent, broken, cracked, separated or in need of replacement because it failed.
+excludes:
+- Alignment or tire wear with no tie rod problem mentioned.
+- Tie rod damage caused by a serious crash.
+filter:
+  any_word_starting_with:
+  - TIE ROD
+  - TIE-ROD
+  - TIEROD
+  - TIE RODS
+read_limit: 2000
+scope:
+  visible_from: 2021-08-01
+  visible_to: 2024-07-31
+  model_years:
+  - 2021
+  - 2023
+examples: []

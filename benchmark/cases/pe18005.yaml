@@ -1,0 +1,33 @@
+id: bench-pe18005
+version: 1
+title: Upper steering column comes apart
+fixed_on: 2026-12-24
+author: Drafted by an AI assistant
+origin: 'Written from the subject line of PE18005 alone: "Upper Steering Column Separation". May be known
+  to the AI from training.'
+function: STEERING_CONTROL
+mode: LOSS
+condition: null
+definition: The steering column, or its upper part, separates, detaches or comes loose from its mounting,
+  so the steering wheel moves, drops or comes away.
+includes:
+- The steering column or wheel assembly drops, detaches, separates or comes loose in the driver's hands
+  or lap.
+- Steering is lost because the column or shaft came apart.
+excludes:
+- Heavy steering or loss of power assistance.
+- Noise, clunking or vibration in the column with nothing coming apart.
+- Problems with wheels, tires or alignment.
+filter:
+  any_word_starting_with:
+  - STEERING COLUMN
+  - STEERING WHEEL
+  - COLUMN
+read_limit: 2000
+scope:
+  visible_from: 2015-05-01
+  visible_to: 2018-04-30
+  model_years:
+  - 2008
+  - 2013
+examples: []

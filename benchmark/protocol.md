@@ -23,7 +23,7 @@ Cases are ordered by the SHA-256 of `20261224|<action number>`. We take the firs
 - **Mechanism.** Written from the subject line only, before looking at any complaint, the investigation's summary or any recall. It uses the same file format as every other mechanism.
 - **Window.** Complaints visible in the 36 months before the month the investigation opened. The opening month is excluded.
 - **Vehicles.** Every vehicle in the file with a model year inside the investigated range, limited to the ten most recent of those years.
-- **Reading.** The same models, prompts, settings and quote checks as the main analysis. If the filter selects more than 1,000 complaints, a random 1,000 are read, chosen by a hash of the complaint number. The choice ignores the vehicle, so it lowers our chance of finding a signal but does not favour any vehicle.
+- **Reading.** The same models, prompts, settings and quote checks as the main analysis. If the filter selects more than 2,000 complaints, a random 2,000 are read, chosen by a hash of the complaint number. The choice ignores the vehicle, so it lowers our chance of finding a signal but does not favour any vehicle.
 - **Test.** The settings in `config/precursor.yaml`, unchanged.
 
 ## What counts
@@ -58,4 +58,4 @@ Every case appears on the scoreboard, including misses and cases where codes win
 
 ## Changes after the draw
 
-None.
+1. 24 December 2026, after counting how many complaints each filter selects and before any model read one: the reading limit went from 1,000 to 2,000 per case. Six filters select more than 4,000 complaints, and a sample of 1,000 would have left little chance of seeing anything.

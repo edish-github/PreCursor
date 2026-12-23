@@ -1,0 +1,34 @@
+id: bench-pe20012
+version: 1
+title: Fire inside the cabin
+fixed_on: 2026-12-24
+author: Drafted by an AI assistant
+origin: 'Written from the subject line of PE20012 alone: "Interior Vehicle Fire". May be known to the
+  AI from training.'
+function: FIRE_CONTAINMENT
+mode: LOSS
+condition: null
+definition: A fire starts inside the passenger compartment, for example in the dashboard, a seat, a door
+  or the console.
+includes:
+- Flames, melting or a fire inside the cabin.
+excludes:
+- A fire that started under the hood or under the vehicle.
+- A burning smell or smoke with no fire or melting.
+- A fire caused by a crash.
+filter:
+  any_word_starting_with:
+  - FIRE
+  - FLAME
+  - BURNED
+  - BURNT
+  - CAUGHT
+  - MELT
+read_limit: 2000
+scope:
+  visible_from: 2017-08-01
+  visible_to: 2020-07-31
+  model_years:
+  - 2014
+  - 2014
+examples: []

@@ -1,0 +1,29 @@
+id: bench-pe25008
+version: 1
+title: Engine fails
+fixed_on: 2026-12-24
+author: Drafted by an AI assistant
+origin: 'Written from the subject line of PE25008 alone: "Engine failure". May be known to the AI from
+  training.'
+function: PROPULSION
+mode: LOSS
+condition: null
+definition: The engine suffers an internal failure, so it stops, seizes, or must be rebuilt or replaced.
+includes:
+- The engine seizes, throws a rod, has bearing failure or loses all power through internal damage.
+- A dealer or mechanic says the engine has failed and must be rebuilt or replaced.
+excludes:
+- Stalling that goes away on restart with no engine damage found.
+- Transmission, fuel or electrical problems.
+- A warning light with no failure.
+filter:
+  any_word_starting_with:
+  - ENGINE
+read_limit: 2000
+scope:
+  visible_from: 2022-08-01
+  visible_to: 2025-07-31
+  model_years:
+  - 2016
+  - 2020
+examples: []
