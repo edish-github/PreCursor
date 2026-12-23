@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Hashable
 from pathlib import Path
+from typing import Any
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -48,6 +50,8 @@ class ReaderModel(Strict):
 class Reader(Strict):
     screen: ReaderModel
     second: ReaderModel
+    tie_breaker: ReaderModel
+    detail: ReaderModel
     timeout_seconds: float
     reject_sample: int
     negative_audit: int
@@ -74,6 +78,17 @@ class Config(Strict):
         return hashlib.sha256(self.model_dump_json().encode()).hexdigest()
 
 
+class NoDuplicates(yaml.SafeLoader):
+    """YAML silently keeps the last of two equal keys. Here that is an error."""
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Hashable, Any]:
+        keys = [self.construct_object(k, deep=True) for k, _ in node.value]
+        if repeated := {k for k in keys if keys.count(k) > 1}:
+            raise ValueError(f"repeated settings: {sorted(repeated)}")
+        return super().construct_mapping(node, deep)
+
+
 def load_config(path: Path | None = None) -> Config:
-    raw = yaml.safe_load((path or ROOT / "config" / "precursor.yaml").read_text())
+    text = (path or ROOT / "config" / "precursor.yaml").read_text()
+    raw = yaml.load(text, Loader=NoDuplicates)  # noqa: S506
     return Config.model_validate(raw)

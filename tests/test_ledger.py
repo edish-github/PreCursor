@@ -181,3 +181,13 @@ def test_unknown_setting_stops_the_run(tmp_path: Path) -> None:
     path.write_text(text.replace("alpha:", "alhpa:"))
     with pytest.raises(ValidationError):
         load_config(path)
+
+
+def test_repeated_setting_stops_the_run(tmp_path: Path) -> None:
+    from precursor.config import ROOT
+
+    text = (ROOT / "config" / "precursor.yaml").read_text()
+    path = tmp_path / "c.yaml"
+    path.write_text(text + "\nseed: 1\n")
+    with pytest.raises(ValueError, match="repeated settings"):
+        load_config(path)

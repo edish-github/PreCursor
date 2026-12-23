@@ -10,10 +10,10 @@ import typer
 from precursor.adapters.nhtsa import SOURCES, SnapshotRegistry, fetch
 from precursor.config import load_config
 from precursor.ledger.build import build_ledger
-from precursor.reader.run import candidates, client_for, rejects
-from precursor.reader.run import read as read_stage
+from precursor.reader.run import Stage, client_for, run_stage
 from precursor.runs import record_run
 from precursor.signatures import load_mechanisms
+from precursor.stats.run import run_stats
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, pretty_exceptions_enable=False)
 
@@ -60,17 +60,28 @@ def build() -> None:
 @app.command()
 def read(
     mechanism_id: str,
-    stage: str = typer.Argument(help="screen or rejects"),
+    stage: Stage,
     replay: bool = typer.Option(False, help="Use stored replies only; never call a model."),
 ) -> None:
-    """Have the AI read candidate complaints. Safe to stop and run again."""
+    """Have the AI read complaints, one stage at a time. Safe to stop and run again."""
     config = load_config()
     mechanism = load_mechanisms()[mechanism_id]
-    pick = {"screen": candidates, "rejects": rejects}[stage]
     client = client_for(config, replay=replay)
     with record_run(config, "read", mechanism=mechanism_id, stage=stage, replay=replay) as run:
-        run["metrics"] = read_stage(
-            config, client, config.reader.screen, mechanism, pick(config, mechanism), stage,
-            lambda line: typer.echo(line),
-        )  # fmt: skip
+        run["metrics"] = run_stage(config, client, mechanism, stage, typer.echo)
         typer.echo(json.dumps(run["metrics"], indent=1))
+
+
+@app.command()
+def stats(mechanism_id: str) -> None:
+    """Test every vehicle cohort for the mechanism, keywords and every component code."""
+    config = load_config()
+    mechanism = load_mechanisms()[mechanism_id]
+    with record_run(config, "stats", mechanism=mechanism_id) as run:
+        run["metrics"] = run_stats(config, mechanism)
+        typer.echo("source                                     cohorts  models  later recalled")
+        for row in run["metrics"]["flagged"][:25]:
+            typer.echo(
+                f"{row['source'][:42]:42} {row['cohorts']:7} {row['models']:7}"
+                f" {row['later_recalled']:7}"
+            )
