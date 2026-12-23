@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -15,6 +16,7 @@ from precursor.reader.client import ModelClient, ModelError, QuotaError, Reply, 
 class Outcome:
     replies: dict[str, Reply] = field(default_factory=dict)
     failures: list[str] = field(default_factory=list)
+    wasted: Counter[str] = field(default_factory=Counter)  # attempts without a reply, by reason
     stopped: str | None = None
 
 
@@ -60,6 +62,8 @@ def run_all(
             try:
                 reply = client.complete(request)
             except QuotaError as error:
+                with lock:
+                    outcome.wasted[str(error)] += 1
                 if error.daily:
                     outcome.stopped = f"daily limit: {error}"
                     stop.set()
@@ -67,6 +71,8 @@ def run_all(
                 pacer.hold(error.retry_after + 1)
                 last = str(error)
             except ModelError as error:
+                with lock:
+                    outcome.wasted[str(error)] += 1
                 pacer.hold(2**attempt)
                 last = str(error)
             else:

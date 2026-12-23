@@ -14,6 +14,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from precursor.config import Config
 from precursor.corpus import by_key, default_masker, mask
 from precursor.reader import detail, screen
 from precursor.reader.client import (
@@ -27,6 +28,7 @@ from precursor.reader.client import (
 )  # fmt: skip
 from precursor.reader.decide import counted_incidents, decide, needs_second, needs_tie_breaker
 from precursor.reader.pacing import run_all
+from precursor.reader.run import Stage, load_readings, read
 from precursor.signatures import CandidateFilter, load_mechanisms
 
 MECHANISM = load_mechanisms()["key-contact-shutoff"]
@@ -199,3 +201,51 @@ def test_the_daily_limit_stops_everything() -> None:
     outcome = run_all(client, [REQUEST] * 5, per_minute=6000, workers=1)
     assert client.calls == 1
     assert outcome.stopped == "daily limit: PerDay=20"
+
+
+class SaysNo:
+    """Answers no to everything, except the complaints at some positions in the first reply."""
+
+    def __init__(self, skip: int = 0) -> None:
+        self.sent: list[Request] = []
+        self.skip = skip
+
+    def complete(self, request: Request) -> Reply:
+        count = request.user.count("<complaint n=")
+        first = 1 + (self.skip if not self.sent else 0)
+        self.sent.append(request)
+        text = json.dumps({"answers": [answer(n, "no") for n in range(first, count + 1)]})
+        return Reply(request.id, request.model, None, text, "STOP", 0, 0)
+
+
+def test_more_complaints_never_change_batches_already_sent(
+    fixture_config: Config, ledger: duckdb.DuckDBPyConnection, tmp_path: Path
+) -> None:
+    config = fixture_config.model_copy(update={"data_dir": tmp_path})
+    reader = config.reader.screen.model_copy(update={"batch_size": 4, "per_minute": 60_000})
+    keys = [k for (k,) in ledger.execute("SELECT incident_key FROM incident ORDER BY 1").fetchall()]
+    complaints = by_key(ledger, keys)
+
+    def run(client: SaysNo, count: int) -> dict[str, object]:
+        chosen = complaints[:count]
+        return read(config, client, reader, MECHANISM, chosen, Stage.SCREEN, lambda _: None)
+
+    early, late = SaysNo(), SaysNo()
+    run(early, 8)
+    summary = run(late, 12)
+    assert {r.id for r in early.sent} < {r.id for r in late.sent}
+    assert (len(early.sent), len(late.sent)) == (2, 3)
+    assert (summary["read"], summary["unread"]) == (12, 0)
+    assert len(load_readings(config, MECHANISM, Stage.SCREEN)) == 12
+
+
+def test_skipped_complaints_are_asked_again(
+    fixture_config: Config, ledger: duckdb.DuckDBPyConnection, tmp_path: Path
+) -> None:
+    config = fixture_config.model_copy(update={"data_dir": tmp_path})
+    reader = config.reader.screen.model_copy(update={"per_minute": 60_000})
+    complaints = by_key(ledger, ["10101116", "10103300", "10106060", "10134151"])
+    client = SaysNo(skip=2)
+    summary = read(config, client, reader, MECHANISM, complaints, Stage.SCREEN, lambda _: None)
+    assert [r.user.count("<complaint n=") for r in client.sent] == [4, 2]
+    assert summary["unread"] == 0
