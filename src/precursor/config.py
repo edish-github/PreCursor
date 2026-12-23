@@ -38,12 +38,16 @@ class Statistics(Strict):
         return self
 
 
-class Reader(Strict):
-    prompt_version: str
+class ReaderModel(Strict):
+    model: str
+    thinking: str | None
     batch_size: int = Field(ge=1, le=100)
-    reader_a: str
-    reader_b: str
-    tie_breaker: str
+    per_minute: float = Field(gt=0)
+
+
+class Reader(Strict):
+    screen: ReaderModel
+    second: ReaderModel
     timeout_seconds: float
     reject_sample: int
     negative_audit: int

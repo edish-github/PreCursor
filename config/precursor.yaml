@@ -19,11 +19,9 @@ statistics:
   max_publicity_share: 0.5
 
 reader:
-  prompt_version: read-v1
-  batch_size: 25
-  reader_a: gemini-3.5-flash-lite
-  reader_b: gemma-4-26b-a4b-it
-  tie_breaker: gemini-4-hydrogen
-  timeout_seconds: 60
-  reject_sample: 1000
-  negative_audit: 300
+  # Limits measured on 2026-12-24 from the provider's own error messages.
+  screen: {model: gemini-3.5-flash-lite, thinking: null, batch_size: 25, per_minute: 13}
+  second: {model: gemini-4-hydrogen, thinking: low, batch_size: 25, per_minute: 4}
+  timeout_seconds: 120
+  reject_sample: 1000               # complaints the filter skipped, read to measure its miss rate
+  negative_audit: 300               # complaints the first reader said no to, given to the second
