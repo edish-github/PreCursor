@@ -67,9 +67,9 @@ def reported_links(anchor: str, details: Iterable[Detail], minimum: int) -> list
 
 @dataclass(frozen=True)
 class Join:
-    """Two functions, and the words that choose which complaints are read for both."""
+    """Two failures, and the words that choose which complaints are read for both."""
 
-    functions: tuple[str, str]
+    failures: tuple[str, str]  # each is function:mode
     all_of: tuple[str, ...]
 
 
@@ -77,16 +77,17 @@ def load_join(mechanism_id: str) -> Join | None:
     entry = yaml.safe_load((ROOT / "config" / "joins.yaml").read_text()).get(mechanism_id)
     if entry is None:
         return None
-    first, second = entry["functions"]
-    known = load_taxonomy().ids("FUNCTION")
-    if not {first, second} <= set(known):
-        raise ValueError(f"joins.yaml names an unknown function for {mechanism_id}")
+    first, second = entry["failures"]
+    taxonomy = load_taxonomy()
+    for failure in (first, second):
+        function, mode = failure.split(":")
+        if function not in taxonomy.ids("FUNCTION") or mode not in taxonomy.ids("MODE"):
+            raise ValueError(f"joins.yaml names an unknown failure for {mechanism_id}")
     return Join((first, second), tuple(entry["all_of"]))
 
 
 def reports_both(detail: Detail, join: Join) -> bool:
-    failed = {m.value.split(":")[0] for m in detail.marks if m.kind == "FAILURE"}
-    return set(join.functions) <= failed
+    return set(join.failures) <= {m.value for m in detail.marks if m.kind == "FAILURE"}
 
 
 def explained_links(con: duckdb.DuckDBPyConnection, mechanism_id: str) -> list[Link]:

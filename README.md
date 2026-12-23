@@ -27,7 +27,7 @@ app <- API <- results.sqlite <- dossiers <- links between failures <- statistics
 |---|---|
 | Says whether a complaint describes the failure | Sees the make, model, year or complaint number |
 | Copies the words that support its answer | Counts, tests, ranks or writes the dossier |
-| Lists what else failed in the same event | Decides that a defect exists |
+| Lists what else failed in the same complaint | Decides that a defect exists |
 
 - **Two models must agree** before a complaint counts. A third settles disagreements.
 - **Quotes are checked by code.** If the words are not in the complaint, the answer is thrown out.

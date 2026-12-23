@@ -256,6 +256,8 @@ def test_a_joined_complaint_needs_an_exact_quote_for_each_failure() -> None:
     bags = ("FAILURE", "OCCUPANT_RESTRAINT_DEPLOYMENT:LOSS")
     assert reports_both(detail("a", engine, bags), join)
     assert not reports_both(detail("a", engine), join)
+    surged = ("FAILURE", "PROPULSION:UNINTENDED")
+    assert not reports_both(detail("a", surged, bags), join)
     assert load_join("bench-pe25008") is None
 
 

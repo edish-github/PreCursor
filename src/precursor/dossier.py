@@ -83,7 +83,7 @@ class SignalFacts:
         ]
         text = f"Owners of the {self.vehicle} report this failure: {self.mechanism.title.lower()}."
         if together:
-            text += f" Some also report problems with {_join(together)} in the same event."
+            text += f" Some also report problems with {_join(together)} in the same complaint."
         return text
 
 
@@ -135,7 +135,7 @@ def _for(f: SignalFacts) -> Iterator[Sentence]:
             yield (
                 f"{_count(len(x.incidents), 'complaint')} about this model"
                 f" {_verb(len(x.incidents), 'describes', 'describe')} problems with both"
-                f" {LABELS[x.source]} and {LABELS[x.target]} in the same event.",
+                f" {LABELS[x.source]} and {LABELS[x.target]} in the same complaint.",
                 _complaints(list(x.incidents)),
             )
     moving = _with_mark(f, "MOVING")

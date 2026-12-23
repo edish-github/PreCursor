@@ -1,8 +1,9 @@
 # Two failures described in one complaint. The words choose which complaints the AI reads, for
 # every vehicle alike. A complaint joins the two only if the AI finds an exact quote for each.
+# That still does not mean one event: some owners list a stall and a crash from different days.
 # Written with hindsight: GM's 2014 recall says airbags may not deploy when the engine is off.
 key-contact-shutoff:
-  functions: [PROPULSION, OCCUPANT_RESTRAINT_DEPLOYMENT]
+  failures: ["PROPULSION:LOSS", "OCCUPANT_RESTRAINT_DEPLOYMENT:LOSS"]
   fixed_on: 2026-12-24
   all_of:
     - (air ?-?bags?|srs)\W+(?:\w+\W+){0,6}?(not|never|failed|didn'?t|did ?n.t)\W+(?:\w+\W+){0,3}?(deploy|go off|open|inflate|activate)|(no|neither|none)\W+(?:\w+\W+){0,4}?air ?-?bags?\W+(?:\w+\W+){0,3}?(deploy|went|opened)
