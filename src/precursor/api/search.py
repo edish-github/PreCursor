@@ -9,7 +9,7 @@ import re
 from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from precursor.api.params import ANY_MONTH
 from precursor.api.store import Store
@@ -17,6 +17,7 @@ from precursor.api.store import Store
 AXES = ("FUNCTION", "MODE", "CONDITION")
 SUGGESTIONS = 3
 VEHICLES = 25
+MAX_WORDS = 12
 # Words that say nothing about the failure.
 COMMON = frozenset(
     "a an and are as at be been but by car cars did do does driving for from had has have he her"
@@ -36,7 +37,9 @@ class Search(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     mechanism_id: str | None = None
-    words: list[Annotated[str, StringConstraints(pattern=r"^\w{2,40}$")]] = []
+    words: Annotated[
+        list[Annotated[str, StringConstraints(pattern=r"^\w{2,40}$")]], Field(max_length=MAX_WORDS)
+    ] = []
     as_of: Annotated[str, StringConstraints(pattern=r"^(19|20)\d{2}-(0[1-9]|1[0-2])$")] | None = (
         None
     )
@@ -44,7 +47,7 @@ class Search(BaseModel):
 
 def useful_words(text: str) -> list[str]:
     found = dict.fromkeys(w.lower() for w in re.findall(r"\w{2,40}", text))
-    return [w for w in found if w not in COMMON][:12]
+    return [w for w in found if w not in COMMON][:MAX_WORDS]
 
 
 def router(store: Store) -> APIRouter:

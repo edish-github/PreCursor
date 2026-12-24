@@ -470,6 +470,54 @@ def test_the_hosted_site_stores_no_decisions(results: Path) -> None:
         assert hosted.get(f"/api/v1/signals/{JEEP}/decisions").status_code == 403
 
 
+# Safety -------------------------------------------------------------------------------------
+
+PRIVATE_FIELDS = {"vin", "dealer_name", "dealer_tel", "dealer_city", "dealer_state", "dealer_zip",
+                  "vehicle_operator", "city", "state_of_incident"}  # fmt: skip
+
+
+def names_in(value: object) -> set[str]:
+    if isinstance(value, dict):
+        return set(value) | {n for v in value.values() for n in names_in(v)}
+    if isinstance(value, list):
+        return {n for v in value for n in names_in(v)}
+    return set()
+
+
+def test_no_reply_has_a_field_for_private_details(api: TestClient) -> None:
+    paths = ["/health", "/mechanisms", "/signals", "/benchmark", "/about", "/complaints/10101116",
+             "/documents/14V438000", f"/trust?mechanism={MECHANISM.id}", "/explore?text=knee",
+             *(f"/signals/{JEEP}{x}" for x in ("", "/timeline", "/dossier", "/chain", "/tests",
+                                               "/component-view", "/reports"))]  # fmt: skip
+    for path in paths:
+        assert not names_in(get(api, path)) & PRIVATE_FIELDS, path
+
+
+def test_replies_can_run_nothing_in_a_browser(api: TestClient) -> None:
+    for path in ("/api/v1/complaints/10101116", "/api/v1/nowhere"):
+        headers = api.get(path).headers
+        assert headers["content-type"].startswith("application/json")
+        assert headers["x-content-type-options"] == "nosniff"
+        assert "default-src 'none'" in headers["content-security-policy"]
+
+
+def test_oversized_requests_are_refused(api: TestClient) -> None:
+    for path, body in (("search", {"words": ["knee"] * 13}), ("draft", {"text": "k" * 301})):
+        assert api.post(f"/api/v1/mechanisms:{path}", json=body).status_code == 422
+
+
+def test_a_failure_says_nothing_about_the_inside(results: Path, tmp_path: Path) -> None:
+    broken = tmp_path / "broken.sqlite"
+    broken.write_bytes(results.read_bytes())
+    with sqlite3.connect(broken) as con:
+        con.execute("DROP TABLE complaint")
+    with TestClient(create_app(broken), raise_server_exceptions=False) as c:
+        response = c.get("/api/v1/complaints/10101116")
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "ERROR"
+    assert "sqlite" not in response.text and "no such table" not in response.text
+
+
 # Measurements and the benchmark -------------------------------------------------------------
 
 

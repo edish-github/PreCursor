@@ -16,6 +16,7 @@ from precursor.api import decisions, evidence, results, search, signals
 from precursor.api.store import Store
 
 DEFAULT_RESULTS = Path(__file__).resolve().parents[3] / "data" / "release" / "results.sqlite"
+POLICY = "default-src 'none'; frame-ancestors 'none'"
 CODES = {
     403: "NOT_ALLOWED",
     404: "NOT_FOUND",
@@ -42,6 +43,9 @@ def create_app(results_file: Path | None = None, decisions_file: Path | None = N
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         path = request.url.path
+        if path.startswith("/api/v1"):
+            # Answers are data. Opened directly in a browser, they can load and run nothing.
+            response.headers["Content-Security-Policy"] = POLICY
         if request.method == "GET" and path.startswith("/api/v1") and response.status_code == 200:
             fresh = "no-store" if path.endswith("/decisions") else "public, max-age=300"
             response.headers["Cache-Control"] = fresh
@@ -74,3 +78,7 @@ def _errors(app: FastAPI) -> None:
             {"field": ".".join(map(str, e["loc"][1:])), "problem": e["msg"]} for e in error.errors()
         ]
         return reply(422, "Some of the request is not valid.", fields)
+
+    @app.exception_handler(Exception)
+    async def unexpected(_: Request, __: Exception) -> JSONResponse:
+        return reply(500, "Something went wrong on our side. The stored results are not affected.")
