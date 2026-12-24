@@ -14,6 +14,7 @@ import threading
 from collections import Counter
 from contextlib import closing
 from functools import lru_cache
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +24,15 @@ from precursor.api.store import Store
 from precursor.stats.panel import Evidence, Floats, Ints, Panel, first_true
 
 MAX_GROUPS = 4
+# A fixed shuffle of the vehicles for the landscape, so each keeps its place in every search. This
+# one was chosen because it keeps the vehicles in the worked example apart. It affects no result.
+PLACES = 627
 WORD = re.compile(r"\w{2,40}")
+# Four-word runs shared by two texts. Runs found in many texts are stock phrases, and very short
+# texts share wording by chance.
+SAME_TEXT = 0.4
+SHORTEST = 12
+COMMON_RUN = 12
 
 
 class Window:
@@ -44,6 +53,10 @@ class Window:
         shape = (len(self.families), last - first + 1, a["months"])
         self.panel = Panel(self.families, first, a["first_month"], self._count(shape, None), {})
 
+        # Vehicle places in the landscape: families in display order, and each family's place.
+        self.order = np.random.default_rng(PLACES).permutation(len(self.families))
+        self.place = np.argsort(self.order)
+
     def _count(self, shape: tuple[int, int, int], rows: Ints | None) -> Ints:
         at = tuple(self.cells[k] if rows is None else self.cells[k][rows]
                    for k in ("family", "year", "month"))  # fmt: skip
@@ -60,6 +73,18 @@ class Window:
 
     def counts(self, rows: Ints) -> Ints:
         return self._count(self.panel.shape, rows)
+
+    def rise(self, reports: Ints) -> list[tuple[int, int, int]]:
+        """Matching complaints by landscape place and month."""
+        monthly = reports.sum(axis=1)
+        family, month = np.nonzero(monthly)
+        return [(int(self.place[f]), int(m), int(monthly[f, m]))
+                for f, m in zip(family, month, strict=True)]  # fmt: skip
+
+    def until(self, month: int) -> Panel:
+        """The complaints that were public by the end of a month, and nothing later."""
+        p = self.panel
+        return Panel(p.families, p.first_year, p.first_month, p.counts[:, :, : month + 1], {})
 
     def labels(self, row: int) -> list[str]:
         ends = self.cells["label_end"]
@@ -178,3 +203,41 @@ def describe(
             for m in changed
         ],
     }
+
+
+def spans(
+    w: Window, evidence: Evidence, make: str, family: str
+) -> list[tuple[int, dict[str, int]]]:
+    """Every group of model years that can be tested for a vehicle, with its place in the test."""
+    return [
+        (i, {
+            "first_year": c.first_year, "last_year": c.last_year,
+            "reports": int(evidence.reports[i, -1]), "complaints": int(evidence.complaints[i, -1]),
+        })
+        for i, c in enumerate(evidence.cohorts)
+        if (c.make, c.family) == (make, family) and evidence.registered[i, -1]
+    ]  # fmt: skip
+
+
+def alike(texts: dict[int, str]) -> list[dict[str, Any]]:
+    """Pairs that may be one event reported twice: shared wording, or one naming the other."""
+    runs: dict[tuple[str, ...], list[int]] = {}
+    sizes: dict[int, int] = {}
+    pairs: dict[tuple[int, int], dict[str, Any]] = {}
+    for number, text in texts.items():
+        spoken = re.findall(r"\w+", text.lower())
+        found = {tuple(spoken[i : i + 4]) for i in range(len(spoken) - 3)}
+        sizes[number] = len(found)
+        for run in found:
+            runs.setdefault(run, []).append(number)
+        for named in {int(n) for n in re.findall(r"\b\d{8}\b", text)} & texts.keys() - {number}:
+            pairs[min(number, named), max(number, named)] = {"why": "NAMED", "shared": None}
+    shared: Counter[tuple[int, int]] = Counter()
+    for numbers in runs.values():
+        if len(numbers) <= COMMON_RUN:
+            shared.update(combinations(sorted(numbers), 2))
+    for (a, b), n in shared.items():
+        smaller = min(sizes[a], sizes[b])
+        if smaller >= SHORTEST and n / smaller >= SAME_TEXT:
+            pairs.setdefault((a, b), {"why": "SAME_WORDS", "shared": round(n / smaller, 2)})
+    return [{"first": str(a), "second": str(b), **p} for (a, b), p in sorted(pairs.items())]

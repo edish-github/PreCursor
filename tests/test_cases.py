@@ -1,0 +1,161 @@
+"""The calls behind a case: recounting, records, look-alike reports and the landscape.
+
+Complaints and notices are real. Thresholds are lowered as in test_release.py, so the states and
+dates mean nothing outside these tests.
+"""
+
+from __future__ import annotations
+
+import base64
+import gzip
+import zipfile
+import zlib
+from datetime import date
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from conftest import FIXTURES
+from precursor.adapters.bulletins import Bulletin, check_dictionary, read_period
+from precursor.config import Config
+from precursor.records import Records, fold, rank
+from precursor.release.bulletins import write_pack
+from precursor.release.search import search_folder
+from precursor.words import alike
+from test_release import KNEE, api, released, results  # noqa: F401 - fixtures
+
+SORENTO = {("KIA", "SORENTO"): ("KIA", "SORENTO")}
+LIGHTS = [["headlight", "headlights", "headlamp", "headlamps"], ["out", "off"], ["night", "dark"]]
+
+
+@pytest.fixture(scope="module")
+def notices(tmp_path_factory: pytest.TempPathFactory) -> list[Bulletin]:
+    path = tmp_path_factory.mktemp("b") / "b.zip"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("data.txt", gzip.decompress((FIXTURES / "bulletins.tsv.gz").read_bytes()))
+    return read_period(path, ["KIA"], (2015, 2027))
+
+
+@pytest.fixture(scope="module")
+def records(released: Config, notices: list[Bulletin], tmp_path_factory: pytest.TempPathFactory):  # type: ignore[no-untyped-def]  # noqa: F811
+    folder = tmp_path_factory.mktemp("pack")
+    (folder / "official.sqlite").symlink_to(search_folder(released) / "official.sqlite")
+    write_pack(folder / "bulletins.sqlite", notices, SORENTO)
+    return Records(folder)
+
+
+def test_a_notice_is_one_entry_however_many_rows_it_has(notices: list[Bulletin]) -> None:
+    body = gzip.decompress((FIXTURES / "bulletins.tsv.gz").read_bytes())
+    rows = [line.split(b"\t") for line in body.splitlines()]
+    assert len(notices) == len({r[0] for r in rows}) < len(rows)
+    first = min(n.public_on for n in notices if n.document.startswith("WTY031"))
+    assert first == date(2023, 5, 4)
+    assert all(
+        make == "KIA" and 2016 <= year <= 2018 for n in notices for make, _, year in n.covers
+    )
+
+
+def test_a_changed_bulletin_layout_is_refused() -> None:
+    assert (check_dictionary('1 "Something Else" CHAR(9)') or "").startswith("SCHEMA_MISMATCH")
+
+
+def test_records_using_the_searched_words_come_first(records: Records) -> None:
+    items = records.of_vehicle("KIA", "SORENTO", 2016, 2018)
+    listed = fold(rank(items, LIGHTS, [0.01, 0.3, 0.05]))
+    assert {i["number"][:6] for i in listed[:2]} == {"WTY031", "SC330_"}
+    assert all("head" in i["text"].lower() for i in listed[:2])
+    assert not listed[-1]["relevant"]
+    assert sum(i["copies"] for i in listed) == len(items)
+    assert all(i["day"] <= i["last_day"] for i in listed)
+
+
+def test_a_word_everyone_uses_does_not_make_a_record_relevant(records: Records) -> None:
+    items = records.of_vehicle("KIA", "SORENTO", 2016, 2018)
+    listed = rank(items, LIGHTS, [0.01, 0.3, 0.05])
+    for item in listed:
+        assert item["relevant"] == bool({0, 2} & set(item["matched_groups"]))
+
+
+def case(api: TestClient, **changes: object) -> dict[str, object]:  # noqa: F811
+    where = {"make": "JEEP", "family": "GRAND CHEROKEE", "first_year": 2005, "last_year": 2005}
+    reply = api.get("/api/v1/word-tests/case", params=KNEE | where | changes)
+    assert reply.status_code == 200, reply.text
+    found: dict[str, object] = reply.json()
+    return found
+
+
+def test_a_case_counts_what_the_search_counts(api: TestClient) -> None:  # noqa: F811
+    listed = api.get("/api/v1/word-tests", params=KNEE).json()["vehicles"]
+    assert listed
+    for v in listed:
+        where = {k: v[k] for k in ("make", "family", "first_year", "last_year")}
+        found = case(api, **where)
+        assert {k: found[k] for k in v if k != "place"} == {
+            k: x for k, x in v.items() if k != "place"
+        }
+        assert found["line"][-1] == v["reports"]  # type: ignore[index]
+        assert found["usual"][-1] == pytest.approx(v["expected"], abs=0.01)  # type: ignore[index]
+
+
+def behind(api: TestClient, v: dict[str, object]) -> list[str]:  # noqa: F811
+    where = {k: v[k] for k in ("make", "family", "first_year", "last_year")}
+    reply = api.get("/api/v1/word-tests/complaints", params=KNEE | where | {"limit": 50})
+    return [i["odino"] for i in reply.json()["items"]]
+
+
+def test_reports_can_only_be_taken_out_of_the_case_itself(api: TestClient) -> None:  # noqa: F811
+    vehicles = api.get("/api/v1/word-tests", params=KNEE).json()["vehicles"]
+    for v in vehicles:
+        where = {k: v[k] for k in ("make", "family", "first_year", "last_year")}
+        before = case(api, **where)
+        mine = behind(api, v)
+        for n in range(1, len(mine) + 1):
+            after = case(api, **where, without=mine[:n])
+            assert (after["removed"], after["reports"]) == (n, v["reports"] - n)
+            assert after["log10_e"] <= before["log10_e"]  # type: ignore[operator]
+        # Removing another vehicle's reports would lower the average and strengthen this case.
+        other = next(o for o in vehicles if o["family"] != v["family"])
+        assert case(api, **where, without=behind(api, other)) == before
+
+
+def test_a_past_view_of_a_case_ignores_everything_later(api: TestClient) -> None:  # noqa: F811
+    whole = case(api)
+    for month in ("2005-06", "2007-01"):
+        past = case(api, as_of=month)
+        months = past["months"]
+        assert months[-1] == month  # type: ignore[index]
+        n = len(months)  # type: ignore[arg-type]
+        assert past.get("line") in (None, whole["line"][:n])  # type: ignore[index]
+        for state in ("corrected_month", "alone_month"):
+            seen = whole[state] if whole[state] and str(whole[state]) <= month else None
+            assert past.get(state) == seen
+
+
+def test_too_few_complaints_is_an_answer(api: TestClient) -> None:  # noqa: F811
+    assert case(api, first_year=2011, last_year=2011)["status"] == "TOO_FEW_COMPLAINTS"
+
+
+def test_the_landscape_holds_every_complaint_once(api: TestClient) -> None:  # noqa: F811
+    ground = api.get("/api/v1/word-tests/ground", params={"window": "past"}).json()
+    packed = zlib.decompress(base64.b64decode(ground["counts"]))
+    counts = np.frombuffer(packed, "<u2").reshape(len(ground["vehicles"]), ground["months"])
+    assert counts.sum() == ground["complaints"]
+    found = api.get("/api/v1/word-tests", params=KNEE).json()
+    assert sum(n for _, _, n in found["rise"]) == found["matched"]
+    assert all(n <= counts[v, m] for v, m, n in found["rise"])
+    for v in found["vehicles"]:
+        assert ground["vehicles"][v["place"]] == [v["make"], v["family"]]
+
+
+def test_repeated_reports_are_paired_but_not_merged() -> None:
+    body = gzip.decompress((FIXTURES / "cmpl.tsv.gz").read_bytes()).decode("latin-1")
+    rows = [line.split("\t") for line in body.splitlines() if line.strip()]
+    texts: dict[int, str] = {}
+    for r in rows:
+        texts[int(r[1])] = r[19]
+    pairs = {(p["first"], p["second"]): p["why"] for p in alike(texts)}
+    # Two owners' reports with the same wording, filed a number apart.
+    assert pairs[("10128091", "10128093")] == "SAME_WORDS"
+    assert ("10101116", "10480814") not in pairs
+    assert all(a < b for a, b in pairs)

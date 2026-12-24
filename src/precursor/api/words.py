@@ -5,6 +5,7 @@ No model is involved. A match means the words appear, not that the failure was c
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import sqlite3
@@ -14,25 +15,31 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any
 
+import numpy as np
 from fastapi import APIRouter, HTTPException, Query
 
 from precursor.api.evidence import NHTSA, segments
-from precursor.api.params import Limit, Offset
+from precursor.api.params import AsOf, Limit, Offset
 from precursor.api.store import Store
 from precursor.config import Statistics
+from precursor.records import Records, fold, rank
 from precursor.stats.panel import evaluate, expected
 from precursor.words import (
     MAX_GROUPS,
     WORD,
     Window,
+    alike,
     as_query,
     describe,
     leads,
     of_vehicle,
+    spans,
     suggest,
 )
 
 MAX_WORDS = 10
+MAX_ALIKE = 1500
+RECORDS = 40
 VEHICLES = 20
 CAUTION = (
     "These are word matches, not confirmed reports. The test corrects for every vehicle in this"
@@ -49,12 +56,24 @@ Groups = Annotated[
     ),
 ]
 
+Make = Annotated[str, Query(max_length=60)]
+Family = Annotated[str, Query(max_length=60)]
+Year = Annotated[int, Query(ge=1950, le=2100)]
+
 
 def _parse(groups: list[str]) -> list[list[str]]:
     parsed = [g.split(",") for g in groups]
     if any(len(g) > MAX_WORDS or not all(WORD.fullmatch(w) for w in g) for g in parsed):
         raise HTTPException(422, f"Use up to {MAX_WORDS} plain words, separated by commas.")
     return parsed
+
+
+def _month_index(w: Window, as_of: str | None) -> int:
+    last = w.panel.shape[2] - 1
+    if as_of is None:
+        return last
+    year, month = map(int, as_of.split("-"))
+    return max(0, min(last, year * 12 + month - 1 - w.panel.first_month))
 
 
 def mark(text: str, query: str) -> list[dict[str, Any]]:
@@ -119,6 +138,7 @@ def router(store: Store, folder: Path) -> APIRouter:
             "matched": int(rows.size),
             "flagged": 0,
             "vehicles": [],
+            "rise": [],
         }
         if not rows.size:
             return found
@@ -129,16 +149,158 @@ def router(store: Store, folder: Path) -> APIRouter:
         return found | {
             "tested": int(evidence.registered[:, -1].sum()),
             "flagged": sum(bool(evidence.corrected[i].any()) for i in shown),
-            "vehicles": [describe(w, evidence, i, rows, average) for i in shown[:VEHICLES]],
+            "vehicles": [
+                describe(w, evidence, i, rows, average)
+                | {"place": int(w.place[w.families.index((c.make, c.family))])}
+                for i in shown[:VEHICLES]
+                for c in [evidence.cohorts[i]]
+            ],
+            "rise": w.rise(reports),
+        }
+
+    @api.get("/ground")
+    def ground(window: str = "now") -> dict[str, Any]:
+        """Every complaint as a count by vehicle and month: the landscape before a search."""
+        w = chosen(window)
+        monthly = w.panel.counts.sum(axis=1)[w.order]
+        return {
+            "window": window,
+            "first_month": w.panel.month_label(0),
+            "months": w.panel.shape[2],
+            "complaints": w.about["complaints"],
+            "vehicles": [list(w.families[i]) for i in w.order],
+            # Little-endian 16-bit counts, vehicle by vehicle, compressed.
+            "counts": base64.b64encode(zlib.compress(monthly.astype("<u2").tobytes(), 9)).decode(),
+        }
+
+    def vehicle(w: Window, make: str, family: str) -> int:
+        try:
+            return w.families.index((make.upper(), family.upper()))
+        except ValueError:
+            raise HTTPException(404, "That vehicle has no complaints here.") from None
+
+    @api.get("/case")
+    def case(
+        group: Groups,
+        make: Make,
+        family: Family,
+        first_year: Year,
+        last_year: Year,
+        without: Annotated[
+            list[int], Query(max_length=300, description="Complaints a person has taken out")
+        ] = [],  # noqa: B006 - FastAPI copies it
+        as_of: AsOf = None,
+        window: str = "now",
+    ) -> dict[str, Any]:
+        """One vehicle month by month, counted again without the complaints a person removed.
+
+        Reports can only be taken out, and only from this vehicle, so a person's judgement can
+        weaken the evidence but never strengthen it.
+        """
+        settings = Statistics.model_validate(store.meta("settings"))
+        w = chosen(window)
+        index = vehicle(w, make, family)
+        rows = w.matches(as_query(_parse(group)))
+        dropped = np.isin(w.cells["odino"][rows], without) & (w.cells["family"][rows] == index)
+        rows = rows[~dropped]
+        last = _month_index(w, as_of)
+        rows = rows[w.cells["month"][rows] <= last]
+        panel = w.until(last)
+        reports = w.counts(rows)[:, :, : last + 1]
+        evidence = evaluate(panel, reports, settings)
+        choices = spans(w, evidence, *w.families[index])
+        about = {
+            "window": window,
+            "as_of": as_of,
+            "removed": int(dropped.sum()),
+            "months": [w.panel.month_label(m) for m in range(last + 1)],
+            "choices": [c for _, c in choices],
+            "tested": int(evidence.registered[:, -1].sum()),
+            "settings": {
+                "null_odds_ratio": settings.null_odds_ratio,
+                "alpha": settings.alpha,
+                "fdr_q": settings.fdr_q,
+                "min_incidents": settings.min_incidents,
+            },
+        }
+        place = next(
+            (i for i, c in choices if (c["first_year"], c["last_year"]) == (first_year, last_year)),
+            None,
+        )
+        if place is None:
+            return about | {"status": "TOO_FEW_COMPLAINTS"}
+        years = slice(first_year - panel.first_year, last_year - panel.first_year + 1)
+        average = expected(panel, reports)
+        usual = average[index, years].sum(axis=0).cumsum()
+        return (
+            about
+            | describe(w, evidence, place, rows, average)
+            | {
+                "status": "TESTED",
+                "line": [int(n) for n in evidence.reports[place]],
+                "usual": [round(float(n), 2) for n in usual],
+            }
+        )
+
+    @api.get("/alike")
+    def same_event(
+        group: Groups,
+        make: Make,
+        family: Family,
+        first_year: Year,
+        last_year: Year,
+        window: str = "now",
+    ) -> dict[str, Any]:
+        """Reports that may describe one event twice, for a person to compare. Nothing is merged."""
+        w = chosen(window)
+        index = vehicle(w, make, family)
+        rows = of_vehicle(w, w.matches(as_query(_parse(group))), index, first_year, last_year)
+        texts = {
+            int(w.cells["odino"][row]): text
+            for row in rows[:MAX_ALIKE]
+            if (text := w.text(int(row))) is not None
+        }
+        return {"compared": len(texts), "total": int(rows.size), "pairs": alike(texts)}
+
+    @lru_cache(maxsize=1)
+    def records() -> Records:
+        return Records(folder)
+
+    @api.get("/records")
+    def vehicle_records(
+        group: Groups,
+        make: Make,
+        family: Family,
+        first_year: Year,
+        last_year: Year,
+        as_of: AsOf = None,
+        window: str = "now",
+    ) -> dict[str, Any]:
+        """Recalls, investigations and makers' notices, the ones using these words first."""
+        w = chosen(window)
+        groups = _parse(group)
+        share = [w.matches(as_query([g])).size / w.about["complaints"] for g in groups]
+        found = records().of_vehicle(make.upper(), family.upper(), first_year, last_year)
+        public = [i for i in found if as_of is None or i["day"][:7] <= as_of]
+        listed = fold(rank(public, groups, share))
+        either = as_query([[word for g in groups for word in g]])
+        return {
+            "basis": "WORDS_ONLY",
+            "total": len(listed),
+            "relevant": sum(i["relevant"] for i in listed),
+            "items": [
+                {k: v for k, v in i.items() if k != "text"} | {"segments": mark(i["text"], either)}
+                for i in listed[:RECORDS]
+            ],
         }
 
     @api.get("/complaints")
     def matching_complaints(
         group: Groups,
-        make: Annotated[str, Query(max_length=60)],
-        family: Annotated[str, Query(max_length=60)],
-        first_year: Annotated[int, Query(ge=1950, le=2100)],
-        last_year: Annotated[int, Query(ge=1950, le=2100)],
+        make: Make,
+        family: Family,
+        first_year: Year,
+        last_year: Year,
         window: str = "now",
         limit: Limit = 5,
         offset: Offset = 0,
@@ -146,10 +308,7 @@ def router(store: Store, folder: Path) -> APIRouter:
         """The complaints behind one vehicle's count, oldest first, with the words marked."""
         w = chosen(window)
         query = as_query(_parse(group))
-        try:
-            index = w.families.index((make.upper(), family.upper()))
-        except ValueError:
-            raise HTTPException(404, "That vehicle has no complaints here.") from None
+        index = vehicle(w, make, family)
         rows = of_vehicle(w, w.matches(query), index, first_year, last_year)
         items = []
         for row in rows[offset : offset + limit]:
@@ -234,10 +393,10 @@ def official_router(folder: Path) -> APIRouter:
 
     @api.get("/official")
     def official(
-        make: Annotated[str, Query(max_length=60)],
-        family: Annotated[str, Query(max_length=60)],
-        first_year: Annotated[int, Query(ge=1950, le=2100)],
-        last_year: Annotated[int, Query(ge=1950, le=2100)],
+        make: Make,
+        family: Family,
+        first_year: Year,
+        last_year: Year,
     ) -> dict[str, Any]:
         """NHTSA's recalls and investigations for a vehicle, for a person to compare."""
         rows = store().rows(
