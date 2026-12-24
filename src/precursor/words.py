@@ -57,6 +57,8 @@ class Window:
         shape = (len(self.families), last - first + 1, a["months"])
         self.panel = Panel(self.families, first, a["first_month"], self._count(shape, None), {})
 
+        total = self.panel.counts.sum(axis=(1, 2))
+        self.by_complaints = [self.families[i] for i in np.argsort(-total, kind="stable")]
         # Vehicle places in the landscape: families in display order, and each family's place.
         self.order = np.random.default_rng(PLACES).permutation(len(self.families))
         self.place = np.argsort(self.order)
@@ -123,7 +125,7 @@ def named_vehicle(
 
     A name must never become a search word: owners name their own vehicle, so searching for "ford"
     makes every Ford stand out. A model without its make counts only if the name is distinctive,
-    since "escape" and "focus" are ordinary words.
+    since "escape" and "focus" are ordinary words. `families` starts with the most complained about.
     """
     said = re.findall(r"[A-Z0-9]+(?:['\u2019]T\b)?", text.upper())
     said = [w for w in said if not re.fullmatch(r"(19|20)[0-9]{2}", w)]
@@ -133,32 +135,47 @@ def named_vehicle(
 
     def places(name: str) -> set[int]:
         """Where the name is said, spaced any way: CR-V, CR V or CRV."""
-        spans = ((i, j) for i in range(len(said)) for j in range(i + 1, min(i + 5, len(said) + 1)))
+        spans = ((i, j) for i in range(len(said)) for j in range(i + 1, min(i + 7, len(said) + 1)))
         return {k for i, j in spans if "".join(said[i:j]) == plain(name) for k in range(i, j)}
 
-    joined = {"".join(said[i:j]) for i in range(len(said)) for j in range(i + 1, i + 5)}
+    joined = {"".join(said[i:j]) for i in range(len(said)) for j in range(i + 1, i + 7)}
 
     def find(names: Iterable[str]) -> str | None:
-        return max((n for n in names if plain(n) in joined), key=len, default=None)
+        # The first of the longest, so the vehicle with more complaints wins a tie.
+        return max(
+            (n for n in names if plain(n) in joined), key=lambda n: len(plain(n)), default=None
+        )
 
-    makes = {m: m for m, _ in families} | {k.upper(): v for k, v in listed["makes"].items()}
-    maker = find(makes)
-    make = makes[maker] if maker else None
-    models = {f: m for m, f in families if m == make} if make else {
-        f: m for m, f in families if f in listed["models"]
+    models = {f: m for m, f in reversed(families)}
+    said_as = {m: m for m, _ in families} | {k.upper(): v for k, v in listed["makes"].items()}
+    makers = {name: make for name, make in said_as.items() if plain(name) in joined}
+    # Small makes share names with better-known models: Escape, Renegade, Cruiser.
+    first = {name: next(i for i, (m, _) in enumerate(families) if m == makers[name])
+             for name in makers}  # fmt: skip
+    shadowed = {name for name in makers
+                if any(name in f.split() for _, f in families[: first[name]])}  # fmt: skip
+    pairs = {
+        f"{name} {family}": (name, family)
+        for m, family in families if plain(family) in joined
+        for name, make in makers.items() if make == m
     }  # fmt: skip
-    family = find(models)
+    both = max(pairs, key=lambda p: len(places(pairs[p][0]) | places(pairs[p][1])), default=None)
+    maker, family = pairs[both] if both else (None, None)
+    if not both:
+        maker = find(n for n in makers if n not in shadowed)
+        if maker is None:
+            family = find(f for f in models if f in listed["models"])
+    make = makers[maker] if maker else models[family] if family else None
     word = family
-    if make and family is None:
+    if maker and family is None:
         # "Chevy Bolt" is sold as the Bolt EV and the Bolt EUV. The word still isn't the problem.
-        word = find(f.split()[0] for f in models)
-        same = [f for f in models if word and f.split()[0] == word]
+        mine = [f for m, f in families if m == make]
+        word = find(f.split()[0] for f in mine)
+        same = [f for f in mine if word and f.split()[0] == word]
         family = same[0] if len(same) == 1 else None
-    named = {k for name in (maker, word) if name for k in places(name)}
+    named = {k for name in {maker, word, *(makers.keys() - shadowed)} if name for k in places(name)}
     rest = " ".join(w for k, w in enumerate(said) if k not in named)
-    if maker is None and family is None:
-        return rest, None
-    return rest, {"make": make or models[family or ""], "family": family}
+    return rest, {"make": make, "family": family} if make else None
 
 
 def suggest(listed: dict[str, Any], text: str) -> dict[str, list[Any]]:

@@ -120,12 +120,12 @@ def test_reports_can_only_be_taken_out_of_the_case_itself(api: TestClient) -> No
         before = case(api, **where)
         mine = behind(api, v)
         for n in range(1, len(mine) + 1):
-            after = case(api, **where, without=mine[:n])
+            after = case(api, **where, without=",".join(mine[:n]))
             assert (after["removed"], after["reports"]) == (n, v["reports"] - n)
             assert after["log10_e"] <= before["log10_e"]  # type: ignore[operator]
         # Removing another vehicle's reports would lower the average and strengthen this case.
         other = next(o for o in vehicles if o["family"] != v["family"])
-        assert case(api, **where, without=behind(api, other)) == before
+        assert case(api, **where, without=",".join(behind(api, other))) == before
 
 
 def test_a_past_view_of_a_case_ignores_everything_later(api: TestClient) -> None:  # noqa: F811
@@ -139,6 +139,29 @@ def test_a_past_view_of_a_case_ignores_everything_later(api: TestClient) -> None
         for state in ("corrected_month", "alone_month"):
             seen = whole[state] if whole[state] and str(whole[state]) <= month else None
             assert past.get(state) == seen
+
+
+def test_a_month_before_the_first_complaint_is_refused(api: TestClient) -> None:  # noqa: F811
+    where = {"make": "JEEP", "family": "GRAND CHEROKEE", "first_year": 2005, "last_year": 2005}
+    params = KNEE | where | {"as_of": "1990-01"}
+    assert api.get("/api/v1/word-tests/case", params=params).status_code == 422
+
+
+def test_only_reports_from_the_chosen_years_count_as_removed(api: TestClient) -> None:  # noqa: F811
+    mine = api.get(
+        "/api/v1/word-tests/complaints",
+        params=KNEE | {"make": "JEEP", "family": "GRAND CHEROKEE", "limit": 100,
+                       "first_year": 2003, "last_year": 2011},
+    ).json()["items"]  # fmt: skip
+    in_2005 = sum(i["model_year"] == 2005 for i in mine)
+    assert 0 < in_2005 < len(mine)
+    assert case(api, without=",".join(i["odino"] for i in mine))["removed"] == in_2005
+
+
+def test_every_vehicle_that_stands_out_is_listed(api: TestClient) -> None:  # noqa: F811
+    found = api.get("/api/v1/word-tests", params=KNEE).json()
+    listed = [v for v in found["vehicles"] if v["state"] == "FLAGGED"]
+    assert len(listed) == found["flagged"]
 
 
 def test_too_few_complaints_is_an_answer(api: TestClient) -> None:  # noqa: F811
@@ -212,6 +235,14 @@ def test_naming_a_car_points_at_it_and_never_searches_for_its_name() -> None:
     assert ask("Chevy stalls") == ("stalls", ("CHEVROLET", None))
     assert ask("chevy bolt catches fire") == ("catches fire", ("CHEVROLET", None))
     assert ask("sorento headlights go out") == ("headlights go out", ("KIA", "SORENTO"))
+    # The most complained about first. Small makes are called Escape and Cruiser too.
+    families[:] = [("FORD", "ESCAPE"), ("RAM", "1500"), ("DODGE", "DURANGO"),
+                   ("TOYOTA", "LAND CRUISER"), ("ESCAPE", "TRAILER"), ("CRUISER", "RV"),
+                   ("KIA", "SORENTO"), ("FORD", "EDGE")]  # fmt: skip
+    assert ask("ford escape engine fire") == ("engine fire", ("FORD", "ESCAPE"))
+    assert ask("toyota land cruiser brakes") == ("brakes", ("TOYOTA", "LAND CRUISER"))
+    assert ask("dodge ram 1500 shakes") == ("shakes", ("RAM", "1500"))
+    assert ask("ford fire") == ("fire", ("FORD", None))
     # Without a make, an ordinary word stays a word.
     assert ask("seat has a sharp edge") == ("seat has a sharp edge", None)
     left = named_vehicle(listed, families, "Ford seat belt won't latch, didn’t")[0]

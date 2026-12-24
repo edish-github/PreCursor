@@ -131,7 +131,7 @@ def router(store: Store, folder: Path) -> APIRouter:
     def words(text: Annotated[str, Query(min_length=1, max_length=300)]) -> dict[str, Any]:
         """Turn a sentence into word groups the visitor can check and change."""
         listed = json.loads((folder / "word_groups.json").read_text())
-        rest, named = named_vehicle(listed, chosen("now").families, text)
+        rest, named = named_vehicle(listed, chosen("now").by_complaints, text)
         return suggest(listed, rest) | {"named": named}
 
     @api.get("")
@@ -159,13 +159,14 @@ def router(store: Store, folder: Path) -> APIRouter:
         evidence = evaluate(w.panel, reports, settings)
         shown = leads(evidence, settings.min_incidents)
         average = expected(w.panel, reports)
+        flagged = sum(bool(evidence.corrected[i].any()) for i in shown)
         return found | {
             "tested": int(evidence.registered[:, -1].sum()),
-            "flagged": sum(bool(evidence.corrected[i].any()) for i in shown),
+            "flagged": flagged,
             "vehicles": [
                 describe(w, evidence, i, rows, average)
                 | {"place": int(w.place[w.families.index((c.make, c.family))])}
-                for i in shown[:VEHICLES]
+                for i in shown[: max(VEHICLES, flagged)]  # flagged ones come first
                 for c in [evidence.cohorts[i]]
             ],
             "rise": w.rise(reports),
@@ -233,8 +234,13 @@ def router(store: Store, folder: Path) -> APIRouter:
         first_year: Year,
         last_year: Year,
         without: Annotated[
-            list[int], Query(max_length=300, description="Complaints a person has taken out")
-        ] = [],  # noqa: B006 - FastAPI copies it
+            str,
+            Query(
+                pattern=r"^[\d,]*$",
+                max_length=10_000,
+                description="Complaints a person has taken out, separated by commas",
+            ),
+        ] = "",
         as_of: AsOf = None,
         window: str = "now",
     ) -> dict[str, Any]:
@@ -247,8 +253,11 @@ def router(store: Store, folder: Path) -> APIRouter:
         w = chosen(window)
         index = vehicle(w, make, family)
         rows = w.matches(as_query(_parse(group)))
-        dropped = np.isin(w.cells["odino"][rows], without) & (w.cells["family"][rows] == index)
-        rows = rows[~dropped]
+        out = [int(n) for n in without.split(",") if n]
+        dropped = rows[np.isin(w.cells["odino"][rows], out) & (w.cells["family"][rows] == index)]
+        rows = np.setdiff1d(rows, dropped)
+        if as_of is not None and as_of < w.panel.month_label(0):
+            raise HTTPException(422, f"These complaints start in {w.panel.month_label(0)}.")
         last = _month_index(w, as_of)
         rows = rows[w.cells["month"][rows] <= last]
         panel = w.until(last)
@@ -258,7 +267,7 @@ def router(store: Store, folder: Path) -> APIRouter:
         about = {
             "window": window,
             "as_of": as_of,
-            "removed": int(dropped.sum()),
+            "removed": int(of_vehicle(w, dropped, index, first_year, last_year).size),
             "months": [w.panel.month_label(m) for m in range(last + 1)],
             "choices": [c for _, c in choices],
             "tested": int(evidence.registered[:, -1].sum()),
@@ -319,7 +328,6 @@ def router(store: Store, folder: Path) -> APIRouter:
         family: Family,
         first_year: Year,
         last_year: Year,
-        as_of: AsOf = None,
         window: str = "now",
     ) -> dict[str, Any]:
         """Recalls, investigations and makers' notices, the ones using these words first."""
@@ -327,8 +335,12 @@ def router(store: Store, folder: Path) -> APIRouter:
         groups = _parse(group)
         share = [w.matches(as_query([g])).size / w.about["complaints"] for g in groups]
         found = records().of_vehicle(make.upper(), family.upper(), first_year, last_year)
-        public = [i for i in found if as_of is None or i["day"][:7] <= as_of]
-        listed = fold(rank(public, groups, share))
+        listed = fold(rank(found, groups, share))
+        # A recall that shares only everyday words must still be named, or "none" would be untrue.
+        shown = [
+            i for n, i in enumerate(listed)
+            if n < RECORDS or i["relevant"] or (i["source"] == "RECALL" and i["matched_groups"])
+        ]  # fmt: skip
         either = as_query([[word for g in groups for word in g]])
         return {
             "basis": "WORDS_ONLY",
@@ -336,7 +348,7 @@ def router(store: Store, folder: Path) -> APIRouter:
             "relevant": sum(i["relevant"] for i in listed),
             "items": [
                 {k: v for k, v in i.items() if k != "text"} | {"segments": mark(i["text"], either)}
-                for i in listed[:RECORDS]
+                for i in shown
             ],
         }
 
