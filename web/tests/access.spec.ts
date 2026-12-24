@@ -3,7 +3,7 @@ import { type Page, expect, test } from "@playwright/test";
 
 const example = async (page: Page, step?: string) => {
   await page.goto("/cases");
-  await page.getByRole("button", { name: "Open a finished example" }).click();
+  await page.getByRole("button", { name: /Kia Sorento/ }).click();
   if (step) await page.getByRole("navigation", { name: "Steps of this case" }).getByRole("link", { name: step }).click();
 };
 

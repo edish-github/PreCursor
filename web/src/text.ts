@@ -46,7 +46,7 @@ const part = (w: string) => {
 
 /** Official names are in capitals. "KIA", "SORENTO" becomes "Kia Sorento". */
 export const car = (make: string, family = "") =>
-  `${make} ${family}`.trim().split(" ").map((w) => w.split("-").map(part).join("-")).join(" "); // prettier-ignore
+  (family.startsWith(`${make} `) ? family : `${make} ${family}`).trim().split(" ").map((w) => w.split("-").map(part).join("-")).join(" "); // prettier-ignore
 
 export const years = (first: number, last: number) =>
   first === last ? String(first) : `${first} to ${last}`;

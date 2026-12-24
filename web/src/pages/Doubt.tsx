@@ -29,7 +29,7 @@ export function Doubt(props: StepProps) {
       : `${Count(fit)} ${plural(fit, "fits", "fit")}. ${out ? `${Count(out)} set aside.` : "None set aside."}`,
     popular: counted ? "We compare rates, not totals." : "Too few complaints to say.",
     repeat: c.checked.repeat
-      ? "Checked by you."
+      ? c.example ? "Checked." : "Checked by you."
       : alike.data
         ? alike.data.pairs.length
           ? `${Count(alike.data.pairs.length)} ${plural(alike.data.pairs.length, "pair")} to look at.`

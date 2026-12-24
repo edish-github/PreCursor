@@ -17,7 +17,7 @@ export function Ask() {
   const text = params.get("q")?.trim() ?? "";
   const chosen = useMemo(() => params.getAll("g").map((g) => g.split(",").filter(Boolean)), [params]);
   const suggested = useApi<Words>(
-    text.length > 1 && !chosen.length ? url("/word-tests/words", { text }) : null,
+    text && !chosen.length ? url("/word-tests/words", { text }) : null,
   );
   const groups = chosen.length ? chosen : suggested.data?.groups;
   const search = useApi<Search>(groups?.length ? searchUrl(groups) : null);
@@ -80,7 +80,7 @@ export function Ask() {
                 <Problem error={error} retry={retry} />
               ) : groups && !groups.length ? (
                 <Say title="We need a word that says what went wrong.">
-                  Try the way you would tell a friend, such as “brakes go soft on the motorway”.
+                  Try the way you would tell a friend, such as “brakes go soft on the highway”.
                 </Say>
               ) : !found ? (
                 <p className="soft waiting-line">Searching every complaint</p>
@@ -164,7 +164,7 @@ function Result({ found, rising, lead, named, picked, read, list }: {
         </Say>
       ) : lead ? (
         <Say title="Nothing stands out.">
-          {found.matched.toLocaleString("en-US")} complaints use these words, at about the same rate for every car. The{" "}
+          {found.matched.toLocaleString("en-US")} complaints use these words, but no car has clearly more than its share. The{" "}
           {name} comes closest, with {count(lead.reports)}.
         </Say>
       ) : (

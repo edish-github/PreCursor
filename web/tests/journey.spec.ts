@@ -5,7 +5,7 @@ const HEADLIGHTS = "/?q=headlights+go+out+at+night";
 
 async function example(page: Page) {
   await page.goto("/cases");
-  await page.getByRole("button", { name: "Open a finished example" }).click();
+  await page.getByRole("button", { name: /Kia Sorento/ }).click();
   await expect(page.getByRole("navigation", { name: "Steps of this case" })).toBeVisible();
 }
 const step = (page: Page, name: string) =>
@@ -84,6 +84,21 @@ test("the worked example recounts and says where it came from", async ({ page })
   await expect(page.getByText("It stands out from September 2023")).toBeVisible();
 });
 
+test("the case that ended in a recall still counts the way we describe it", async ({ page }) => {
+  await page.goto("/proof");
+  const events = page.getByRole("listitem");
+  await expect(events.filter({ hasText: "It stands out" })).toContainText("January 2024");
+  await expect(events.filter({ hasText: "NHTSA investigates" })).toContainText("August 2024");
+  await expect(events.filter({ hasText: "The recall" })).toContainText("September 2025");
+  await page.getByRole("button", { name: "Go through it" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("An average car would have six reports. This one has 117.");
+  await step(page, "Read");
+  await expect(page.getByText("1 of 129")).toBeVisible();
+  // Every report is marked, and the ones the note names are among those that fit.
+  await step(page, "Doubt");
+  await expect(page.getByText("117 fit. Twelve set aside.")).toBeVisible();
+});
+
 test("the reports download as a spreadsheet, with what the person decided", async ({ page, isMobile }) => {
   test.skip(isMobile, "offered on wider screens");
   await example(page);
@@ -149,6 +164,10 @@ test("every way of finding nothing says what to do next", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("No one has written that.");
   await page.goto("/?q=my+car");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("We need a word that says what went wrong.");
+  for (const nothing of ["a", "🔥", "honda crv"]) {
+    await page.goto(`/?q=${encodeURIComponent(nothing)}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("We need a word that says what went wrong.");
+  }
   await page.goto("/case/nothere/read");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("This case isn't in this browser.");
   await page.goto("/nowhere");

@@ -2,9 +2,9 @@ import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { type Recount, useApi } from "../api";
 import { type Case, openCase, recountUrl, remove, restore, useCases } from "../cases";
-import { EXAMPLE } from "../example";
+import { EXAMPLES } from "../example";
 import { capital, car, count, years } from "../text";
-import { Bar, Spark, useTitle } from "../ui";
+import { Arrow, Bar, Spark, useTitle } from "../ui";
 
 export function CasesPage() {
   const cases = useCases();
@@ -12,7 +12,7 @@ export function CasesPage() {
   const [, go] = useLocation();
   useTitle("Cases");
   const sorted = cases.toSorted((a, b) => b.changed - a.changed);
-  const example = () => go(`/case/${openCase(EXAMPLE, EXAMPLE).id}/read`);
+  const unopened = EXAMPLES.filter(({ file }) => !cases.some((c) => c.example && c.make === file.make && c.family === file.family));
 
   return (
     <div className="page">
@@ -44,9 +44,6 @@ export function CasesPage() {
               <Link href="/" className="btn">
                 Ask a question
               </Link>
-              <button type="button" className="btn pale" onClick={example}>
-                Open a finished example
-              </button>
             </p>
           </div>
         )}
@@ -68,12 +65,25 @@ export function CasesPage() {
           ) : cases.length ? (
             "Kept in this browser only. Clearing its data removes them."
           ) : null}
-          {cases.length && !cases.some((c) => c.example) ? (
-            <button type="button" className="link last" onClick={example}>
-              Open a finished example
-            </button>
-          ) : null}
         </p>
+        {unopened.length ? (
+          <section style={{ marginTop: 32 }}>
+            <h2 className="sub">{unopened.length > 1 ? "Two finished examples" : "A finished example"}</h2>
+            <ul className="card rows" style={{ marginTop: 16, padding: "4px clamp(20px, 3vw, 40px)" }}>
+              {unopened.map(({ file, about }) => (
+                <li key={file.family}>
+                  <button type="button" className="pick" onClick={() => go(`/case/${openCase(file, file).id}/read`)}>
+                    <span className="strong">
+                      {car(file.make, file.family)} {years(file.first, file.last)}
+                    </span>
+                    <Arrow />
+                    <span className="soft fine">{about}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
       </main>
     </div>
   );

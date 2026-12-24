@@ -225,11 +225,11 @@ input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border-radius
 .proofs .wide { grid-column: 1 / -1; }
 .proofs p { margin-top: 12px; max-width: 62ch; }
 .split { display: flex; justify-content: space-between; align-items: start; gap: 24px; }
-.ends { position: relative; display: flex; justify-content: space-between; margin-top: 104px; padding-top: 24px; font-size: 15px; }
+.ends { list-style: none; padding: 0; position: relative; display: flex; justify-content: space-between; margin-top: 104px; padding-top: 24px; font-size: 15px; }
 .ends::before { content: ""; position: absolute; left: 0; right: 0; top: 5px; height: 1px; background: #4b565b; }
 .ends > * { position: relative; }
 .ends > *::before { content: ""; position: absolute; left: 0; top: -24px; width: 11px; height: 11px; border-radius: 50%; background: #8fd6d6; }
-.ends > .between { position: absolute; top: -58px; padding-left: 0; }
+.ends > .between { position: absolute; left: var(--at); top: -58px; padding-left: 0; }
 .ends > .between::before { top: 58px; }
 .ends > :last-child { text-align: right; }
 .ends > :last-child::before { left: auto; right: 0; background: #fff; }
@@ -290,6 +290,11 @@ td { padding: 14px 24px 14px 0; border-top: 1px solid var(--line); vertical-alig
   .case svg { display: none; }
   .case .state { text-align: left; grid-row: 2; }
   .proofs { grid-template-columns: 1fr; }
+  .ends { flex-direction: column; gap: 18px; margin-top: 32px; padding: 0 0 0 28px; }
+  .ends::before { left: 5px; right: auto; top: 6px; bottom: 40px; width: 1px; height: auto; }
+  .ends > .between { position: relative; left: 0; top: 0; }
+  .ends > *::before, .ends > .between::before, .ends > :last-child::before { left: -28px; right: auto; top: 5px; }
+  .ends > :last-child { text-align: left; }
   .split { flex-direction: column; }
   .replay .line .row { flex-wrap: wrap; }
   .replay .line .row input { order: -1; flex-basis: 100%; }

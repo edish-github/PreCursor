@@ -132,13 +132,13 @@ function Sheet({ c, shared = false, children }: { c: Case; shared?: boolean; chi
         ) : (
           <article className="card paper enter">
             <div className="cover sky">
-              <Landscape view="cover" rise={search?.rise} hills={hills} animate={false} />
+              <Landscape view="cover" rise={search?.rise} hills={hills} picked={c.make + c.family} animate={false} />
             </div>
             <div className="inside">
               <h1 className="mid">{c.finding || defaultFinding(c)}</h1>
               <p className="soft" style={{ marginTop: 12 }}>
                 {c.decision?.on ? `${CHOICES[c.decision.choice].done}, ${c.decision.on}.` : "No decision recorded yet."}
-                {c.example ? " A worked example, prepared by the Precursor team." : ""}
+                {c.example ? " A worked example, prepared by the Precursor team with AI help." : ""}
               </p>
               <Parts c={c} reports={reports} v={v} />
               <p className="soft fine" style={{ marginTop: 40 }}>
@@ -212,7 +212,7 @@ function Parts({ c, reports, v }: { c: Case; reports: Report[]; v: Extract<Recou
       </dd>
       {notes.length || c.decision?.why ? (
         <>
-          <dt>What the person concluded</dt>
+          <dt>{c.example ? "What we concluded" : "What the person concluded"}</dt>
           <dd>
             {c.decision?.why ? <p>{c.decision.why}</p> : null}
             {notes.map(([key, text]) => (
@@ -227,7 +227,7 @@ function Parts({ c, reports, v }: { c: Case; reports: Report[]; v: Extract<Recou
       <dd>
         <p>
           Whether a defect exists. Reports were found by matching words
-          {fit ? `, and ${unread ? count(fit) : "all of them"} ${unread && fit === 1 ? "was" : "were"} read by a person` : ""}.{" "}
+          {fit ? `, and ${unread ? count(fit) : "all of them"} ${unread && fit === 1 ? "was" : "were"} read${c.example ? "" : " by a person"}` : ""}.{" "}
           {open.join(" ")}
         </p>
       </dd>

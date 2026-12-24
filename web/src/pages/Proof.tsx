@@ -1,9 +1,10 @@
-import { type FormEvent, useState } from "react";
+import { type CSSProperties, type FormEvent, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { type Watchlist, useApi, url } from "../api";
+import { type Recount, type Watchlist, useApi, url } from "../api";
+import { openCase, recountUrl } from "../cases";
+import { BELTS } from "../example";
 import { Count, capital, car, count, day, month, plural } from "../text";
 import { Arrow, Bar, Problem, Sheet, useTitle } from "../ui";
-import { JEEP, type Signal } from "./Replay";
 
 type Tally = { flagged: number; flagged_followed: number };
 type LookAhead = {
@@ -26,12 +27,12 @@ export function Proof() {
   const [, go] = useLocation();
   const [word, setWord] = useState("");
   const [sheet, setSheet] = useState<"bench" | "data" | "read" | null>(null);
-  const jeep = useApi<Signal>(url(`/signals/${JEEP}`));
+  const recount = useApi<Recount>(recountUrl(BELTS));
+  const belts = recount.data;
   const watch = useApi<Watchlist>(url("/watchlist", { limit: 1 })).data;
   const ahead = useApi<LookAhead>(url("/watchlist/look-ahead")).data;
   const bench = useApi<Bench>(url("/benchmark")).data;
   const about = useApi<About>(url("/about")).data;
-  const { data } = jeep;
   const placebo = watch?.placebo;
   const same = ahead?.read_by_hand.filter((r) => r.same === "yes").length ?? 0;
   const run = bench?.cases.filter((c) => c.status !== "NOT_RUN") ?? [];
@@ -43,45 +44,35 @@ export function Proof() {
         <h1 className="mid enter" style={{ padding: "16px 0 28px" }}>
           How often are we wrong?
         </h1>
-        {jeep.error ? <Problem error={jeep.error} retry={jeep.retry} /> : null}
+        {recount.error ? <Problem error={recount.error} retry={recount.retry} /> : null}
         <div className="proofs enter">
-          {data ? (
-            <section className="dark wide">
-              <div className="split">
-                <div>
-                  <h2 className="sub" style={{ fontSize: "clamp(26px, 2.6vw, 34px)" }}>
-                    A knee against the key could switch off a Jeep
-                  </h2>
-                  <p className="soft">
-                    Go back to any month and see only what the public could see then. We knew how this ended when we chose
-                    it, so it tests the method. It isn't a discovery.
-                  </p>
-                </div>
-                <Link href="/proof/replay" className="btn white">
-                  Replay it
-                </Link>
+          <section className="dark wide">
+            <div className="split">
+              <div>
+                <h2 className="sub" style={{ fontSize: "clamp(26px, 2.6vw, 34px)" }}>
+                  Seat belts that came undone on their own
+                </h2>
+                <p className="soft">
+                  Owners of Hyundai Palisades wrote that belts released mid-drive, some with a child in the seat. The words were
+                  fixed before we ran them. We chose this case knowing how it ended, so it tests the method. It isn't a
+                  discovery.
+                </p>
               </div>
-              <div className="ends">
-                <div>
-                  {data.first_report ? month(data.first_report) : ""}
-                  <br />
-                  <span className="soft">An owner reports it</span>
-                </div>
-                {data.corrected_month && data.first_report && data.recalled_on ? (
-                  <div className="between" style={{ left: `${along(data.first_report, data.corrected_month, data.recalled_on) * 100}%` }}>
-                    {month(data.corrected_month)}
-                    <br />
-                    <span className="soft">It stands out</span>
-                  </div>
-                ) : null}
-                <div>
-                  {data.recalled_on ? month(data.recalled_on) : ""}
-                  <br />
-                  <span className="soft">The recall</span>
-                </div>
-              </div>
-            </section>
-          ) : null}
+              <button type="button" className="btn white" onClick={() => go(`/case/${openCase(BELTS, BELTS).id}/compare`)}>
+                Go through it
+              </button>
+            </div>
+            {belts?.status === "TESTED" && belts.corrected_month ? (
+              <Timeline
+                steps={[
+                  { on: belts.months[belts.line.findIndex((v) => v > 0)]!, what: "First report we count" },
+                  { on: belts.corrected_month, what: "It stands out" },
+                  { on: BELTS.kept[0]!.day, what: "NHTSA investigates" },
+                  { on: BELTS.kept[2]!.day, what: "The recall" },
+                ]}
+              />
+            ) : null}
+          </section>
 
           {placebo ? (
             <section className="card">
@@ -132,12 +123,13 @@ export function Proof() {
           ) : null}
 
           <section className="card">
-            <h2 className="sub">What the AI may and may not do</h2>
+            <h2 className="sub">An AI read twenty-year-old reports</h2>
             <p className="soft">
-              It reads complaints and quotes them. It is never told the make of car, never writes a number, and every quote
-              is checked against the owner's own text.
+              In 2004, a knee against the key could switch off a Jeep. The AI read each report without being told the make of
+              car. It had to quote the owner's own words, and code checked every quote. It never writes a number.
             </p>
-            <p style={{ marginTop: 20 }}>
+            <p style={{ marginTop: 20, display: "flex", flexWrap: "wrap", gap: "8px 24px" }}>
+              <Link href="/proof/replay">Replay it month by month</Link>
               <Link href="/proof/reader">See one report being read</Link>
             </p>
           </section>
@@ -233,8 +225,27 @@ export function Proof() {
 }
 
 const monthsOf = (value: string) => Number(value.slice(0, 4)) * 12 + Number(value.slice(5, 7));
-const along = (from: string, at: string, to: string) =>
-  (monthsOf(at) - monthsOf(from)) / (monthsOf(to) - monthsOf(from));
+
+/** Events spaced by the time between them. The ends sit below the line and the rest above it. */
+function Timeline({ steps }: { steps: { on: string; what: string }[] }) {
+  const from = monthsOf(steps[0]!.on);
+  const whole = monthsOf(steps.at(-1)!.on) - from;
+  return (
+    <ol className="ends">
+      {steps.map(({ on, what }, i) => (
+        <li
+          key={what}
+          className={i && i < steps.length - 1 ? "between" : undefined}
+          style={{ "--at": `${((monthsOf(on) - from) / whole) * 100}%` } as CSSProperties}
+        >
+          {month(on)}
+          <br />
+          <span className="soft">{what}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 const FILES: Record<string, string> = {
   cmpl: "Owners' complaints",
