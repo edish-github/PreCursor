@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from typing import Any
 
 from scipy.stats import beta
 
 from precursor.config import Config
+from precursor.reader import attack
 from precursor.reader.client import artifact_store, parse_reply
 from precursor.reader.decide import needs_second
 from precursor.reader.run import Stage, load_decisions, load_details, load_readings
@@ -42,6 +44,7 @@ def measure(config: Config, mechanism: Mechanism) -> dict[str, Any]:
     described = [*details.values(), *joined.values()]
     asked = [k for k in needs_second(first) if k in second]
     readings = [r for table in stages.values() for r in table.values()]
+    attacks = attack.path(config, mechanism)
     return {
         "read": {s.value: len(t) for s, t in stages.items()}
         | {"detail": len(details), "joined": len(joined)},
@@ -52,6 +55,7 @@ def measure(config: Config, mechanism: Mechanism) -> dict[str, Any]:
         "first_reader_miss_rate": _yes_share(stages[Stage.AUDIT]),
         "quotes": _quotes(readings, described),
         "models": _models(config, readings, described),
+        "attack_test": json.loads(attacks.read_text()) if attacks.exists() else None,
     }
 
 

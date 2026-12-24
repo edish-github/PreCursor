@@ -17,6 +17,7 @@ from precursor.corpus import connect, selected_by_year
 from precursor.filings import fetch_filing, listed_filings
 from precursor.labels import folder, score, write_sheet
 from precursor.ledger.build import build_ledger
+from precursor.reader.attack import run_attacks
 from precursor.reader.run import Stage, client_for, fully_read, run_stage
 from precursor.release.build import build_release, results_path
 from precursor.runs import record_run
@@ -99,6 +100,16 @@ def read(
         typer.echo(json.dumps(run["metrics"], indent=1))
     if run["metrics"]["stopped"]:
         raise typer.Exit(1)  # so a chained command does not go on with a half-read set
+
+
+@app.command()
+def attack_test(mechanism_id: str) -> None:
+    """Add hostile instructions to real complaints and check that no answer changes."""
+    config = load_config()
+    mechanism = load_mechanisms()[mechanism_id]
+    with record_run(config, "attack_test", mechanism=mechanism_id) as run:
+        run["metrics"] = run_attacks(config, client_for(config, replay=False), mechanism)
+        typer.echo(json.dumps(run["metrics"], indent=1))
 
 
 @app.command()
