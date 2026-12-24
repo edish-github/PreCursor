@@ -658,6 +658,8 @@ def test_a_sentence_becomes_groups_the_visitor_can_edit(api: TestClient) -> None
 
     first = [g[0] for g in ask("My car shuts off when my knee hits the key")["groups"]]  # type: ignore[index]
     assert first == ["stall", "knee", "key"]
+    lights = [g[0] for g in ask("headlights go out at night")["groups"]]  # type: ignore[index]
+    assert lights == ["headlight", "out", "night"]
     assert ask("the sunroof shattered") == {"groups": [["sunroof"], ["shattered"]], "left_out": []}
     assert ask("sunroof glass mirror hinge bolt")["left_out"] == ["bolt"]
     assert ask("my car") == {"groups": [], "left_out": []}

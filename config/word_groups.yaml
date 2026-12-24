@@ -53,6 +53,8 @@ groups:
     typed: [buckle]
   - words: [accelerated, surged, lunged]
     typed: [surges, surge, lunges, unintended]
+  - words: ["out", "off"]
+    typed: []
 ignored: >-
   a an and are as at be been but by can car cars could did do does doing driving drive drove for
   from get gets getting go goes going got had happens has have he her his hits hit i if in into is
