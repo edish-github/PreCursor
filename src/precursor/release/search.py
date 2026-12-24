@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict
 from precursor.config import ROOT, Config
 from precursor.corpus import STUDY, connect
 from precursor.masking import redact
+from precursor.release.bulletins import pack_bulletins
 from precursor.release.watchlist import build_watchlist, load_watchlist
 
 BLOCK = 4096  # complaints per compressed block
@@ -69,9 +70,10 @@ def build_search(config: Config) -> dict[str, Any]:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "word_groups.json").write_text(json.dumps(_word_groups()))
     chosen = windows()
-    with ProcessPoolExecutor(len(chosen) + 1) as pool:
+    with ProcessPoolExecutor(len(chosen) + 2) as pool:
         jobs = {n: pool.submit(_pack, config, folder, n, w) for n, w in chosen.items()}
         jobs["official"] = pool.submit(_official, config, folder)
+        jobs["bulletins"] = pool.submit(pack_bulletins, config, folder, chosen["now"].model_years)
         sizes = {name: job.result() for name, job in jobs.items()}
     return sizes | {"watchlist": build_watchlist(config, folder, load_watchlist())}
 

@@ -5,9 +5,11 @@ Run once after `precursor ingest`; the output is committed.
 """
 
 import gzip
+import zipfile
 
 import yaml
 
+from precursor.adapters.bulletins import PERIODS, source_name
 from precursor.adapters.nhtsa import SOURCES, ReadReport, SnapshotRegistry, read_lines
 from precursor.config import ROOT, load_config
 
@@ -29,6 +31,7 @@ COMPLAINTS = {
     "6900627", "539055",  # one number covering two vehicles, before the 2002 change
 }  # fmt: skip
 ACTIONS = {"PE14017"}
+BULLETINS = (b"WTY031", b"SC330", b"TSB-ELE-104")
 ANSWER_KEY = yaml.safe_load((ROOT / "refs" / "recall_matches.yaml").read_text())
 CAMPAIGNS = {
     campaign
@@ -57,6 +60,27 @@ def main() -> None:
         target = ROOT / "tests" / "fixtures" / f"{source.name}.tsv.gz"
         target.write_bytes(gzip.compress(b"\r\n".join(kept) + b"\r\n", mtime=0))
         print(source.name, len(kept), target.stat().st_size)
+    _bulletins(registry)
+
+
+def _bulletins(registry: SnapshotRegistry) -> None:
+    """The Sorento headlight notices, one unrelated notice, and each notice's repeated rows."""
+    kept = []
+    for period in PERIODS:
+        with zipfile.ZipFile(
+            registry.store.path(registry.latest_ok(source_name(period)).sha256)
+        ) as z:
+            for line in z.open(z.namelist()[0]):
+                cells = line.rstrip(b"\r\n").split(b"\t")
+                if (
+                    cells[7:9] == [b"KIA", b"SORENTO"]
+                    and cells[9] in (b"2016", b"2017", b"2018")
+                    and cells[3].startswith(BULLETINS)
+                ):
+                    kept.append(line)
+    target = ROOT / "tests" / "fixtures" / "bulletins.tsv.gz"
+    target.write_bytes(gzip.compress(b"".join(kept), mtime=0))
+    print("bulletins", len(kept), target.stat().st_size)
 
 
 if __name__ == "__main__":

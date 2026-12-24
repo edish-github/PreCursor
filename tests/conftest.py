@@ -9,6 +9,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from precursor.adapters.bulletins import PERIODS, source_name
 from precursor.adapters.nhtsa import SOURCES, Snapshot, SnapshotRegistry
 from precursor.config import Config, load_config
 from precursor.filings import listed_filings
@@ -31,6 +32,15 @@ def register(config: Config, edit: Callable[[str, bytes], bytes] = lambda _, b: 
                 source.name, "fixture", "2026-12-23T00:00:00+00:00", sha256, size, "", "OK", None
             )
         )
+    # The bulletin fixture stands in for the newest file. The older ones are empty.
+    bulletins = gzip.decompress((FIXTURES / "bulletins.tsv.gz").read_bytes())
+    for period in PERIODS:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as z:
+            z.writestr("data.txt", bulletins if period == PERIODS[-1] else b"")
+        sha256, size = registry.store.put([buffer.getvalue()])
+        day = "2026-12-23T00:00:00+00:00"
+        registry.add(Snapshot(source_name(period), "fixture", day, sha256, size, "", "OK", None))
     for name in listed_filings():
         registry.store.put([(FIXTURES / f"{name}.json").read_bytes()])
 

@@ -18,7 +18,8 @@ from typing import Any
 
 import duckdb
 
-from precursor.adapters.nhtsa import SnapshotRegistry
+from precursor.adapters.bulletins import PERIODS, source_name
+from precursor.adapters.nhtsa import SOURCES, SnapshotRegistry
 from precursor.bench import scoreboard
 from precursor.chains import explained_links, for_vehicle, load_join, reported_links, reports_both
 from precursor.config import Config
@@ -668,9 +669,8 @@ def _rank(out: sqlite3.Connection) -> None:
 
 def _meta(config: Config, out: sqlite3.Connection) -> None:
     registry = SnapshotRegistry(config)
-    snapshots = {
-        s: asdict(registry.latest_ok(s)) for s in ("cmpl", "inv", "rcl_pre_2010", "rcl_post_2010")
-    }
+    names = [s.name for s in SOURCES] + [source_name(p) for p in PERIODS]
+    snapshots = {name: asdict(registry.latest_ok(name)) for name in names}
     values = {
         "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "code": code_version(),
