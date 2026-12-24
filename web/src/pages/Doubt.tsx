@@ -1,10 +1,10 @@
 import { type FormEvent, useState } from "react";
 import { Link } from "wouter";
-import { type OfficialRecord, type Segment, useApi, url } from "../api";
-import { type Case, type Kept, QUESTIONS, type Question, change, where } from "../cases";
+import { type OfficialRecord, type Opinions, type Segment, useApi, url } from "../api";
+import { type Case, type Kept, QUESTIONS, type Question, change, opinionsUrl, where } from "../cases";
 import { Count, about, capital, car, count, day, month, plain, plural, sentences, snippet, years } from "../text";
 import { Marked, Problem } from "../ui";
-import { type StepProps, tally } from "./Case";
+import { type StepProps, compareReadings, tally } from "./Case";
 
 type Records = { total: number; relevant: number; items: OfficialRecord[] };
 type Alike = { compared: number; total: number; pairs: { first: string; second: string; why: string; shared: number | null }[] };
@@ -22,11 +22,14 @@ export function Doubt(props: StepProps) {
   const alike = useApi<Alike>(url("/word-tests/alike", where(c)));
   const records = useApi<Records>(url("/word-tests/records", where(c)));
   const { fit, out, unread } = tally(c, props.reports);
+  const readings = compareReadings(c, props.reports, useApi<Opinions>(opinionsUrl(c)).data);
 
   const short: Record<Question, string> = {
     same: unread
       ? `${Count(unread)} not read yet.`
-      : `${Count(fit)} ${plural(fit, "fits", "fit")}. ${out ? `${Count(out)} set aside.` : "None set aside."}`,
+      : `${Count(fit)} ${plural(fit, "fits", "fit")}. ${out ? `${Count(out)} set aside.` : "None set aside."}${
+          readings.differ.length ? ` ${c.example ? "A second AI" : "An AI"} reads ${count(readings.differ.length)} differently.` : ""
+        }`,
     popular: counted ? "We compare rates, not totals." : "Too few complaints to say.",
     repeat: c.checked.repeat
       ? c.example ? "Checked." : "Checked by you."
@@ -54,7 +57,7 @@ export function Doubt(props: StepProps) {
               <h2 className="sub" style={{ fontSize: "clamp(26px, 2.6vw, 34px)" }}>
                 {ASKED[q]}
               </h2>
-              {q === "same" ? <Same {...props} /> : null}
+              {q === "same" ? <Same {...props} readings={readings} /> : null}
               {q === "popular" ? <Popular {...props} /> : null}
               {q === "repeat" ? <Repeat {...props} alike={alike} /> : null}
               {q === "known" ? <Known c={c} records={records} /> : null}
@@ -98,19 +101,44 @@ function Note({ c, question }: { c: Case; question: Question }) {
   );
 }
 
-function Same({ c, reports }: StepProps) {
+function Same({ c, reports, readings }: StepProps & { readings: ReturnType<typeof compareReadings> }) {
   const { fit, unread } = tally(c, reports);
   const gone = reports.filter((r) => c.marks[r.odino] === "other");
+  const agreed = gone.filter((r) => !readings.differ.some((d) => d.report === r));
   return (
     <>
       <p className="soft" style={{ margin: "14px 0 18px", maxWidth: 620 }}>
-        You read {count(reports.length - unread)} of {count(reports.length)}. {Count(fit)}{" "}
+        {c.example ? "With AI help, we read" : "You read"} {unread ? `${count(reports.length - unread)} of ${count(reports.length)}` : `all ${count(reports.length)}`}. {Count(fit)}{" "}
         {plural(fit, "describes", "describe")} the same problem.
-        {gone.length ? " These don't, so they no longer count:" : unread ? " " : " You set none aside."}
+        {gone.length ? ` ${Count(gone.length)} ${plural(gone.length, "doesn't", "don't")}, so ${plural(gone.length, "it no longer counts", "they no longer count")}.` : ""}
+        {readings.both ? ` ${c.example ? "A second AI" : "An AI"} read ${readings.both === reports.length - unread ? "them all" : `${count(readings.both)} of them`} too, without being told the car. ${verdictOn(readings, c.example)}` : ""}
       </p>
-      <div className="scroller">
+      <div className="scroller" tabIndex={0} role="group" aria-label="Reports to look at again">
+        {readings.differ.length ? <h3 className="group">{c.example ? "The second AI" : "The AI"} reads these differently</h3> : null}
         <ul className="rows">
-          {gone.map((r) => (
+          {readings.differ.map(({ report, mine, quote }) => (
+            <li key={report.odino} className="record">
+              <span className="soft day">{month(report.month)}</span>
+              <span>
+                {snippet(sentences(report.segments, c.groups), 200)}
+                <br />
+                <span className="soft">
+                  {mine === "other" ? `Set aside. The AI would count it, going by “${quote}”.` : "Counted. The AI says it is about something else."}
+                </span>
+              </span>
+              <button
+                type="button"
+                className="link"
+                onClick={() => change(c.id, (now) => ({ marks: { ...now.marks, [report.odino]: mine === "other" ? "same" : "other" } }))}
+              >
+                {mine === "other" ? "Count it again" : "Set aside"}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {agreed.length && readings.differ.length ? <h3 className="group">Also set aside</h3> : null}
+        <ul className="rows">
+          {agreed.map((r) => (
             <li key={r.odino} className="record">
               <span className="soft day">{month(r.month)}</span>
               <span>{snippet(sentences(r.segments, c.groups), 200)}</span>
@@ -132,6 +160,13 @@ function Same({ c, reports }: StepProps) {
       </div>
     </>
   );
+}
+
+function verdictOn({ both, differ, unsure }: ReturnType<typeof compareReadings>, example?: boolean) {
+  const agreed = both - differ.length - unsure;
+  const rest = unsure ? ` It gave no usable answer on ${count(unsure)}.` : "";
+  const agree = example ? "The two readings agree" : "It agrees with you";
+  return agreed === both ? `${agree} on all of them.` : `${agree} on ${count(agreed)}.${rest}`;
 }
 
 function Popular({ c, counted, recount }: StepProps) {

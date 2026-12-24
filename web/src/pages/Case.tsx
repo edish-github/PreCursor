@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { type Recount, type Report, type Tested, allReports, useApi } from "../api";
+import { type Opinions, type Recount, type Report, type Tested, allReports, useApi } from "../api";
 import {
   type Case, STEPS, type Step, aside, change, recountUrl, remember, reportsUrl, useCase, where,
 } from "../cases"; // prettier-ignore
@@ -125,6 +125,20 @@ function Steps({ c, step }: { c: Case; step: Step }) {
       </main>
     </div>
   );
+}
+
+/** Where the AI's reading and the person's differ, among the reports both have read. */
+export function compareReadings(c: Case, reports: Report[], opinions: Opinions | undefined) {
+  const both = reports.flatMap((report) => {
+    const mine = c.marks[report.odino];
+    const [verdict, quote] = opinions?.items[report.odino] ?? [];
+    return mine && verdict ? [{ report, mine, verdict, quote: quote ?? "" }] : [];
+  });
+  return {
+    both: both.length,
+    differ: both.filter((r) => r.verdict !== "unclear" && (r.verdict === "yes") !== (r.mine === "same")),
+    unsure: both.filter((r) => r.verdict === "unclear").length,
+  };
 }
 
 /** Reports still counted, and how many of them the person has read. */

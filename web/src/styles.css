@@ -145,7 +145,11 @@ button.hill:hover { background: #ffffffb8; }
 .quote .main { color: var(--ink); }
 mark { background: none; color: inherit; font-weight: 550; }
 .quote mark { font-weight: inherit; }
+.group { font: 500 15px/1.4 var(--sans); color: var(--soft); padding-bottom: 8px; }
+.dark .group { color: var(--panel-soft); }
+.rows + .group { padding-top: 26px; }
 .source { margin-top: 24px; font-size: 15px; color: var(--soft); }
+.second { margin-top: 10px; max-width: 62ch; }
 .judge { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-top: 20px; min-height: 68px; }
 .judge .acts { display: flex; gap: 10px; flex-wrap: wrap; }
 

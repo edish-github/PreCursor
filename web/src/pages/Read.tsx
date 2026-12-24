@@ -1,6 +1,7 @@
 import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { change } from "../cases";
+import { type Opinions, useApi } from "../api";
+import { change, opinionsUrl } from "../cases";
 import { capital, car, count, month, plural, sentences, snippet } from "../text";
 import { Quote } from "../ui";
 import { type StepProps, tally } from "./Case";
@@ -17,6 +18,8 @@ export function Read({ c, counted, reports }: StepProps) {
   const drag = useRef<number | null>(null);
   const { out, unread } = tally(c, reports);
   const mark = report && c.marks[report.odino];
+  // Shown only once the person has decided, so it can't lead them.
+  const opinion = useApi<Opinions>(opinionsUrl(c)).data?.items[report?.odino ?? ""];
 
   const move = useCallback((to: number) => setAt(Math.max(0, Math.min(reports.length - 1, to))), [reports.length]);
   const judge = useCallback(
@@ -109,6 +112,7 @@ export function Read({ c, counted, reports }: StepProps) {
               NHTSA complaint {report.odino}
             </a>
           </p>
+          {mark && opinion ? <p className="source second">{second(opinion, mark, c.example ? "A second AI" : "An AI")}</p> : null}
         </div>
         <div className="judge">
           {mark === "other" ? (
@@ -144,6 +148,15 @@ export function Read({ c, counted, reports }: StepProps) {
       </article>
     </div>
   );
+}
+
+function second([verdict, quote]: Opinions["items"][string], mark: "same" | "other", who: string) {
+  if (verdict === "unclear") return `${who} read this too, and gave no usable answer.`;
+  const agrees = (verdict === "yes") === (mark === "same");
+  const why = verdict === "yes" ? `, going by “${quote}”` : "";
+  return agrees
+    ? `${who} read this too, and agrees${why}.`
+    : `${who} read this differently. It would ${verdict === "yes" ? "count it" : "set it aside"}${why}.`;
 }
 
 const firstUnread = (reports: StepProps["reports"], marks: Record<string, string>) =>

@@ -99,6 +99,19 @@ test("the case that ended in a recall still counts the way we describe it", asyn
   await expect(page.getByText("117 fit. Twelve set aside.")).toBeVisible();
 });
 
+test("the AI's reading waits for the person's, and never changes the count", async ({ page }) => {
+  await page.goto("/cases");
+  await page.getByText("Hyundai Palisade").first().click();
+  await expect(page.getByText("1 of 129")).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByText("A second AI read this differently.")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("button", { name: "Same problem" })).toBeVisible();
+  await expect(page.getByText("A second AI read this")).toHaveCount(0);
+  await page.getByRole("button", { name: "Something else" }).click();
+  await expect(page.getByText("Set aside. 117 reports remain")).toBeVisible();
+});
+
 test("the reports download as a spreadsheet, with what the person decided", async ({ page, isMobile }) => {
   test.skip(isMobile, "offered on wider screens");
   await example(page);

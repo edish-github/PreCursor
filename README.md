@@ -68,6 +68,7 @@ We also froze the watchlist at December 2024 and followed it for two years. Of 8
 | Copies the words that support its answer | Counts, tests, ranks or writes the dossier |
 | Lists what else failed in the same complaint | Decides that a defect exists |
 
+- **A second opinion, after yours.** For some watched problems an AI has also read the reports, without being told the car. Its view appears only once you have marked a report yourself, and *Doubt* lists the ones where you differ. It never changes a count. In the seat belt example it agreed with our marks, which were also made with AI help, on 124 of 129 reports. It differed on two and gave no usable answer on three.
 - **Two models must agree** before a complaint counts. A third settles disagreements.
 - **Quotes are checked by code.** If the words are not in the complaint, the answer is thrown out.
 - **Private details are removed first.** Phone numbers, emails and VINs never reach a model.
@@ -91,6 +92,7 @@ uv run precursor build
 uv run precursor read key-contact-shutoff screen     # then: rejects, second, audit, tie_breaker, detail, joined
 uv run precursor stats key-contact-shutoff
 uv run precursor release
+uv run precursor read-watched seatbelt-fails         # optional second opinion; run release again after it
 uv run precursor verify     # rebuilds everything from stored replies and compares
 ```
 

@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { type Recount, type Report, type Search, useApi, url } from "../api";
+import { type Opinions, type Recount, type Report, type Search, useApi, url } from "../api";
 import {
-  type Case, type CaseFile, aside, fromLink, openCase, recountUrl, searchUrl, toLink, where,
+  type Case, type CaseFile, aside, fromLink, openCase, opinionsUrl, recountUrl, searchUrl, toLink, where,
 } from "../cases"; // prettier-ignore
 import { Landscape } from "../Landscape";
 import { Count, about, car, count, month, plain, plural, sentences, snippet, years } from "../text";
 import { Mark, Marked, Problem, Waiting, useTitle } from "../ui";
-import { tally, useReports } from "./Case";
+import { compareReadings, tally, useReports } from "./Case";
 import { CHOICES, defaultFinding } from "./Decide";
 import { openQuestions } from "./Doubt";
 
@@ -159,6 +159,7 @@ function Parts({ c, reports, v }: { c: Case; reports: Report[]; v: Extract<Recou
   const kept = reports.filter((r) => !out.has(r.odino));
   const { fit, unread } = tally(c, reports);
   const [all, setAll] = useState(false);
+  const readings = compareReadings(c, reports, useApi<Opinions>(opinionsUrl(c)).data);
   // The three that say it most fully in one sentence of ordinary length.
   const told = useMemo(() => {
     const score = (r: Report) => {
@@ -235,6 +236,7 @@ function Parts({ c, reports, v }: { c: Case; reports: Report[]; v: Extract<Recou
       <dd>
         <p>
           {Count(kept.length)} counted{out.size ? `, ${count(out.size)} set aside` : ""}.{" "}
+          {readings.both ? `${c.example ? "A second AI" : "An AI"} read ${count(readings.both)} of them too and agreed on ${count(readings.both - readings.differ.length - readings.unsure)}. ` : ""}
           <button type="button" className="link no-print" onClick={() => setAll(!all)}>
             {all ? "Hide them" : "Show them"}
           </button>{" "}

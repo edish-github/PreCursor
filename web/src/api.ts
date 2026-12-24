@@ -49,6 +49,9 @@ export type Recount = {
 
 export type Tested = Extract<Recount, { status: "TESTED" }>;
 
+/** What an AI made of a report: its verdict, and the owner's words it rests on. */
+export type Opinions = { items: Record<string, [verdict: "yes" | "no" | "unclear", quote: string]> };
+
 export type Report = {
   odino: string;
   model_year: number;

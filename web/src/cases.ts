@@ -133,6 +133,7 @@ export const where = (c: CaseFile) => ({
 });
 
 export const recountUrl = (c: CaseFile) => url("/word-tests/case", { ...where(c), without: aside(c) });
+export const opinionsUrl = (c: CaseFile) => url("/word-tests/opinions", where(c));
 export const searchUrl = (groups: string[][]) =>
   url("/word-tests", { group: groups.map((g) => g.join(",")) });
 export const reportsUrl = (c: CaseFile) => (offset: number) =>
