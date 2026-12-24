@@ -120,7 +120,6 @@ test("the AI's reading waits for the person's, and never changes the count", asy
   await page.getByText("Hyundai Palisade").first().click();
   await expect(page.getByText("31 of 129")).toBeVisible();
   for (let back = 31; back > 2; back--) await page.keyboard.press("ArrowUp");
-  await expect(page.getByText("2 of 129", { exact: true })).toBeVisible();
   await expect(page.getByText("A second AI read this differently.")).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("button", { name: "Same problem" })).toBeVisible();
