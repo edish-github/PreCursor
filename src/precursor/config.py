@@ -80,7 +80,8 @@ class Config(Strict):
 
     @property
     def digest(self) -> str:
-        return hashlib.sha256(self.model_dump_json().encode()).hexdigest()
+        """Identifies the settings, except the data folder, which can't change a result."""
+        return hashlib.sha256(self.model_dump_json(exclude={"data_dir"}).encode()).hexdigest()
 
 
 class NoDuplicates(yaml.SafeLoader):

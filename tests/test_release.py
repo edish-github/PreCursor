@@ -774,3 +774,8 @@ def test_the_taxonomy_is_public(api: TestClient) -> None:
     found = get(api, "/taxonomy")
     assert found["version"] == "1.1.0"
     assert {"FUNCTION", "MODE", "CONDITION"} <= {str(i["axis"]) for i in found["items"]}  # type: ignore[attr-defined]
+
+
+def test_a_rebuild_elsewhere_has_the_same_settings(released: Config, tmp_path: Path) -> None:
+    assert released.model_copy(update={"data_dir": tmp_path}).digest == released.digest
+    assert released.model_copy(update={"seed": released.seed + 1}).digest != released.digest
