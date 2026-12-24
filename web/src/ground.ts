@@ -23,7 +23,7 @@ export const VIEWS = {
   flat: { wide: 8, zoom: 2.1, up: -0.76, cx: 0.5, night: 0 },
   risen: { wide: 5, zoom: 2, up: -0.2, cx: 0.5, night: 0 },
   replay: { wide: 5, zoom: 2, up: -0.32, cx: 0.5, night: 0 },
-  night: { wide: 6.2, zoom: 1.9, up: -0.9, cx: 0.55, night: 1 },
+  night: { wide: 6.2, zoom: 1.9, up: -0.9, cx: 0.5, night: 1 },
   cover: { wide: 7, zoom: 3.6, up: -1, cx: 0.5, night: 0 },
   phoneFlat: { wide: 6, zoom: 1.5, up: -0.62, cx: 0.5, night: 0 },
   phone: { wide: 5, zoom: 1.5, up: -0.3, cx: 0.5, night: 0 },
@@ -144,13 +144,16 @@ export function heightAt(grid: Float32Array, months: number, x: number, z: numbe
 }
 
 /** Where a point of the landscape lands on a canvas of this size. */
+/** The order of cars across the ground means nothing, so it can roll to centre any of them. */
+const roll = (x: number) => x - Math.floor(x + 0.5);
+
 export function project(v: View, x: number, z: number, h: number, width: number, height: number): [number, number] {
   const y = h * 0.74 - 1.02;
   const depth = 1.6 + z * 2.4;
   const yy = y * 0.92 + depth * 0.392;
   const zz = depth * 0.92 - y * 0.392;
   return [
-    ((1 + ((x - v.cx) * v.wide * v.zoom) / (width / height) / zz) * width) / 2,
+    ((1 + (roll(x - v.cx) * v.wide * v.zoom) / (width / height) / zz) * width) / 2,
     ((1 - ((yy * v.zoom) / zz + v.up)) * height) / 2,
   ];
 }
@@ -165,7 +168,7 @@ void main() {
   float z = 1.6 + q * 2.4, y = lift.x * rise * .74 - 1.02;
   float yy = y * .92 + z * .392, zz = z * .92 - y * .392;
   gl_Position = q > 1. ? vec4(9., 9., 9., 1.)
-    : vec4((dot.x - cx) * wide * zoom / asp / zz, yy * zoom / zz + up, 0., 1.);
+    : vec4((fract(dot.x - cx + .5) - .5) * wide * zoom / asp / zz, yy * zoom / zz + up, 0., 1.);
   gl_PointSize = px * (1. + min(1., lift.y * 1.4) * rise * .7) * 3.1 / zz;
 }`;
 

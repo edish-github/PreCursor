@@ -38,7 +38,7 @@ export function Decide({ c, counted, reports }: StepProps) {
     <div className="decide enter">
       <h1 className="unseen">Decide what happens next</h1>
       <section className="dark finding" aria-label="Your finding">
-        <Landscape view="night" rise={search?.rise} hills={hills} />
+        <Landscape view="night" rise={search?.rise} hills={hills} picked={c.make + c.family} />
         <textarea
           className="mid"
           aria-label="What owners report, in one sentence"

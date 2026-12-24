@@ -91,7 +91,8 @@ export function Landscape({ window: period = "now", view, rise, hills = NONE, pi
   const target = useMemo<Scene>(() => {
     const chosen = { ...VIEWS[view] };
     const top = hills.find((h) => h.id === picked) ?? hills[0];
-    if (view === "phone" && land && top) chosen.cx = Math.max(0.2, Math.min(0.8, middle(land, top.place)));
+    // The wide view shows every car. The others are about one, wherever it stands.
+    if (view !== "risen" && land && top) chosen.cx = middle(land, top.place);
     return {
       view: chosen,
       rise: rise ? 1 : 0,
