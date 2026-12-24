@@ -1,0 +1,38 @@
+# Failure patterns tested on every recent complaint, to show what stands out today.
+# A complaint needs one word from every group. Endings are handled by the index.
+#
+# Fixed 2026-12-24 and committed before the first run. Patterns are not edited, added or dropped
+# after seeing results. All patterns and vehicles are corrected together as one search.
+#
+# What we had seen before fixing the list: a search for headlights going out at night, which is
+# marked below. Failures in rain or with wipers are left out, because a registered test covers them.
+version: 1
+window: now
+patterns:
+  - {id: stall-in-traffic, title: Shuts off or stalls in traffic, groups: [[stall, shut, shutoff, died], [highway, freeway, interstate, traffic]]}
+  - {id: headlights-out, title: Headlights go out in the dark, groups: [[headlight, headlights, headlamp], [dark, night], [out, "off"]], seen_before: true}
+  - {id: steering-assist-lost, title: Power steering is lost, groups: [[steering], [lost, loss, locked, stiff, failed]]}
+  - {id: steering-sticks, title: Steering sticks or feels notchy, groups: [[steering], [sticky, sticks, notchy, binding]]}
+  - {id: pedal-to-floor, title: Brake pedal goes soft or to the floor, groups: [[brake, brakes, pedal], [floor, soft, spongy]]}
+  - {id: phantom-braking, title: Brakes by itself with nothing ahead, groups: [[brake, brakes, braked, braking], [phantom, unwarranted, falsely]]}
+  - {id: unintended-acceleration, title: Accelerates by itself, groups: [[accelerated, surged, lunged, lurched], [itself, own, unintended]]}
+  - {id: rollaway, title: Rolls away after being put in park, groups: [[rolled, rolling, rollaway], [park, parked]]}
+  - {id: airbags-silent, title: Airbags do not deploy in a crash, groups: [[airbag, airbags], [deploy, deployed], [crash, collision, accident], [not, never, failed, didn]]}
+  - {id: engine-fire, title: Smoke or fire from the engine, groups: [[fire, flames, smoke], [engine, hood]]}
+  - {id: charging-fire, title: Smoke or melting while charging, groups: [[fire, flames, smoke, melted], [charging, charger, plugged]]}
+  - {id: fuel-smell, title: Fuel leaks or smells, groups: [[fuel, gasoline], [smell, odor, leak, leaking]]}
+  - {id: coolant-loss, title: Coolant leaks or disappears, groups: [[coolant, antifreeze], [leak, leaking, loss, low]]}
+  - {id: oil-consumption, title: Engine burns oil, groups: [[oil], [consumption, consuming, burning, burns]]}
+  - {id: engine-seizes, title: Engine knocks, seizes or loses a bearing, groups: [[engine], [seized, knocking, bearing, bearings, rod]]}
+  - {id: transmission-slips, title: Transmission slips or drops to neutral, groups: [[transmission], [slips, slipping, jerks, neutral]]}
+  - {id: battery-drained, title: Battery is found dead or drained, groups: [[battery, "12v"], [dead, drained, drain]]}
+  - {id: door-opens, title: Door opens while moving, groups: [[door, doors], [opened, unlatched, "open"], [moving, motion]]}
+  - {id: trapped-inside, title: People trapped by doors that will not open, groups: [[door, doors], [trapped, stuck], [inside, exit]]}
+  - {id: glass-shatters, title: Glass roof shatters, groups: [[sunroof, moonroof, panoramic], [shattered, exploded, shatter]]}
+  - {id: wheel-separates, title: Wheel or axle breaks or comes off, groups: [[wheel, axle], [detached, separated, snapped]]}
+  - {id: camera-blank, title: Backup camera goes blank, groups: [[camera], [blank, black]]}
+  - {id: seatbelt-fails, title: Seat belt will not latch or releases, groups: [[seatbelt, belt, buckle], [unlatched, latch, release, released]]}
+  - {id: hood-opens, title: Hood opens while driving, groups: [[hood], [flew, unlatched, opened]]}
+  - {id: screen-dark, title: Dashboard or screen goes dark, groups: [[screen, dashboard, display, cluster], [blank, black]]}
+  - {id: cold-stall, title: Loses power in freezing weather, groups: [[cold, freezing], [stall, shut, shutoff, died]]}
+  - {id: exhaust-inside, title: Exhaust fumes inside the cabin, groups: [[exhaust, fumes, monoxide], [cabin, inside, headache, headaches]]}
