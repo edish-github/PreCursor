@@ -118,7 +118,7 @@ def router(store: Store, folder: Path) -> APIRouter:
         }
 
     @api.get("/words")
-    def words(text: Annotated[str, Query(min_length=2, max_length=300)]) -> dict[str, Any]:
+    def words(text: Annotated[str, Query(min_length=1, max_length=300)]) -> dict[str, Any]:
         """Turn a sentence into word groups the visitor can check and change."""
         listed = json.loads((folder / "word_groups.json").read_text())
         rest, named = named_vehicle(listed, chosen("now").families, text)

@@ -62,6 +62,7 @@ def _word_groups() -> dict[str, Any]:
     return {
         "groups": groups,
         "ignored": listed["ignored"].split(),
+        "joined": listed["joined"],
         "makes": listed["makes"],
         "models": distinctive,
     }

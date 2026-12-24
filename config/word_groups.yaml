@@ -47,7 +47,7 @@ groups:
     typed: [roll, rolls]
   - words: [highway, freeway, interstate]
     typed: [motorway]
-  - words: [door, doors, latch]
+  - words: [door, doors]
     typed: [handle]
   - words: [camera, backup, rearview]
     typed: [reverse]
@@ -57,9 +57,15 @@ groups:
     typed: [surges, surge, lunges, unintended]
   - words: ["out", "off"]
     typed: []
+  - words: [latch, latched, unlatched, released]
+    typed: [unlatches, unlatch, unbuckled, unbuckles, undone]
+# Written as two words or one. The first half alone means something else.
+joined: [seat belt, seat belts, air bag, air bags]
 ignored: >-
-  a an and are as at be been but by can car cars could did do does doing driving drive drove for
-  from get gets getting go goes going got had happens has have he her his hits hit i if in into is
-  it its just keep keeps me my no not of on or our over randomly she so some sometimes suddenly
-  suv than that the their them then there they this to truck turn turned turning turns up van
-  vehicle vehicles very was we went were when whenever which while will with without you your
+  a all an and any are as at be been but by came can cant car cars come comes could did didnt do
+  does doesnt doing drive driving drove for from get gets getting go goes going got had happens
+  has have he her his hit hits how i if in into is isnt issue issues it its just keep keeps know
+  me my no not of on or our over problem problems randomly she so some sometimes suddenly suv than
+  that the their them then there they this to truck turn turned turning turns up van vehicle
+  vehicles very was we went were what when whenever which while why will with without wont wrong
+  you your

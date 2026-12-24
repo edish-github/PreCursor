@@ -24,7 +24,7 @@ from precursor.config import Config
 from precursor.records import Records, fold, rank
 from precursor.release.bulletins import write_pack
 from precursor.release.search import search_folder
-from precursor.words import alike, named_vehicle
+from precursor.words import alike, named_vehicle, suggest
 from test_release import KNEE, api, released, results  # noqa: F401 - fixtures
 
 SORENTO = {("KIA", "SORENTO"): ("KIA", "SORENTO")}
@@ -189,9 +189,10 @@ def test_the_example_shows_what_the_ai_was_sent(api: TestClient) -> None:  # noq
 
 
 def test_naming_a_car_points_at_it_and_never_searches_for_its_name() -> None:
-    listed = {"makes": {"chevy": "CHEVROLET"}, "models": ["SORENTO"], "ignored": [], "groups": []}
+    listed = {"makes": {"chevy": "CHEVROLET"}, "models": ["SORENTO"], "ignored": [], "groups": [],
+              "joined": ["seat belt"]}  # fmt: skip
     families = [("KIA", "SORENTO"), ("FORD", "EDGE"), ("FORD", "F-150"), ("CHEVROLET", "BOLT EV"),
-                ("CHEVROLET", "BOLT EUV")]  # fmt: skip
+                ("CHEVROLET", "BOLT EUV"), ("HONDA", "CR-V")]  # fmt: skip
 
     def ask(text: str) -> tuple[str, object]:
         rest, named = named_vehicle(listed, families, text)
@@ -199,11 +200,16 @@ def test_naming_a_car_points_at_it_and_never_searches_for_its_name() -> None:
 
     assert ask("my 2017 Ford Edge leaks coolant") == ("my leaks coolant", ("FORD", "EDGE"))
     assert ask("ford f-150 stalls") == ("stalls", ("FORD", "F-150"))
+    for spelled in ("ford f150 stalls", "F 150 Ford stalls"):
+        assert ask(spelled) == ("stalls", ("FORD", "F-150"))
+    assert ask("honda crv") == ("", ("HONDA", "CR-V"))
     assert ask("Chevy stalls") == ("stalls", ("CHEVROLET", None))
     assert ask("chevy bolt catches fire") == ("catches fire", ("CHEVROLET", None))
     assert ask("sorento headlights go out") == ("headlights go out", ("KIA", "SORENTO"))
     # Without a make, an ordinary word stays a word.
     assert ask("seat has a sharp edge") == ("seat has a sharp edge", None)
+    left = named_vehicle(listed, families, "Ford seat belt won't latch, didn’t")[0]
+    assert suggest(listed, left)["groups"] == [["seatbelt"], ["latch"]]
 
 
 def test_a_visitor_leaving_early_is_not_an_error(api: TestClient) -> None:  # noqa: F811

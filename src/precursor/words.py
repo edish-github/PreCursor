@@ -122,17 +122,25 @@ def named_vehicle(
     makes every Ford stand out. A model without its make counts only if the name is distinctive,
     since "escape" and "focus" are ordinary words.
     """
-    spoken = re.sub(r"[^A-Z0-9]+", " ", text.upper())
-    spoken = f" {re.sub(r'\b(19|20)[0-9]{2}\b', ' ', spoken)} "
+    said = re.findall(r"[A-Z0-9]+(?:['\u2019]T\b)?", text.upper())
+    said = [w for w in said if not re.fullmatch(r"(19|20)[0-9]{2}", w)]
+
+    def plain(name: str) -> str:
+        return re.sub(r"[^A-Z0-9]", "", name)
+
+    def places(name: str) -> set[int]:
+        """Where the name is said, spaced any way: CR-V, CR V or CRV."""
+        spans = ((i, j) for i in range(len(said)) for j in range(i + 1, min(i + 5, len(said) + 1)))
+        return {k for i, j in spans if "".join(said[i:j]) == plain(name) for k in range(i, j)}
+
+    joined = {"".join(said[i:j]) for i in range(len(said)) for j in range(i + 1, i + 5)}
 
     def find(names: Iterable[str]) -> str | None:
-        plain = {n: f" {re.sub(r'[^A-Z0-9]+', ' ', n)} " for n in names}
-        found = [n for n, p in plain.items() if p in re.sub(r" +", " ", spoken)]
-        return max(found, key=len, default=None)
+        return max((n for n in names if plain(n) in joined), key=len, default=None)
 
     makes = {m: m for m, _ in families} | {k.upper(): v for k, v in listed["makes"].items()}
-    said = find(makes)
-    make = makes[said] if said else None
+    maker = find(makes)
+    make = makes[maker] if maker else None
     models = {f: m for m, f in families if m == make} if make else {
         f: m for m, f in families if f in listed["models"]
     }  # fmt: skip
@@ -143,18 +151,21 @@ def named_vehicle(
         word = find(f.split()[0] for f in models)
         same = [f for f in models if word and f.split()[0] == word]
         family = same[0] if len(same) == 1 else None
-    if said is None and family is None:
-        return spoken, None
-    for name in filter(None, (said, word)):
-        words = re.sub(r"[^A-Z0-9]+", " ", name)
-        spoken = re.sub(r" +", " ", spoken).replace(f" {words} ", " ")
-    return spoken, {"make": make or models[family or ""], "family": family}
+    named = {k for name in (maker, word) if name for k in places(name)}
+    rest = " ".join(w for k, w in enumerate(said) if k not in named)
+    if maker is None and family is None:
+        return rest, None
+    return rest, {"make": make or models[family or ""], "family": family}
 
 
 def suggest(listed: dict[str, Any], text: str) -> dict[str, list[Any]]:
     """Word groups for a typed sentence, and the words left out. The same stemming as the index."""
     ignored = set(listed["ignored"])
-    typed = [w for w in re.findall(r"\w{2,40}", text.lower()) if w not in ignored]
+    # "won't" is one word to an owner. Its halves would each be searched for.
+    whole = re.sub(r"\b\w+['\u2019]t\b", " ", text.lower())
+    for pair in listed["joined"]:
+        whole = re.sub(rf"\b{pair}\b", pair.replace(" ", ""), whole)
+    typed = [w for w in re.findall(r"\w{2,40}", whole) if w not in ignored]
     chosen: list[list[str]] = []
     left_out: list[str] = []
     seen: set[int] = set()
