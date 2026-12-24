@@ -232,7 +232,8 @@ def test_a_sentence_without_evidence_is_refused() -> None:
     facts = SignalFacts(
         mechanism=MECHANISM, make="JEEP", family="COMMANDER", first_year=2006, last_year=2006,
         state="ABSTAINED", codes=(), alone=None, corrected=None, cohort_id="", complaints=0,
-        reports=0, expected=1.0, reports_when_flagged=None, first_month=None, keys=(), links=(), baselines=(),
+        reports=0, expected=1.0, reports_when_flagged=None, first_month=None, keys=(), links=(),
+        baselines=(),
         recall=None, known=(), decisions=(), details=(), citations=(),
         peers=None, publicity=None, widely_known=None,
     )  # fmt: skip
