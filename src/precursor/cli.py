@@ -18,10 +18,12 @@ from precursor.corpus import connect, selected_by_year
 from precursor.filings import fetch_filing, listed_filings
 from precursor.labels import folder, score, write_sheet
 from precursor.ledger.build import build_ledger
+from precursor.reader import watched
 from precursor.reader.attack import run_attacks
 from precursor.reader.run import Stage, client_for, fully_read, run_stage
 from precursor.release.build import build_release, results_path
-from precursor.release.search import build_search
+from precursor.release.search import build_search, search_folder
+from precursor.release.watchlist import load_watchlist
 from precursor.runs import record_run
 from precursor.signatures import load_mechanisms
 from precursor.stats.run import run_stats, stats_path
@@ -106,6 +108,25 @@ def read(
         typer.echo(json.dumps(run["metrics"], indent=1))
     if run["metrics"]["stopped"]:
         raise typer.Exit(1)  # so a chained command does not go on with a half-read set
+
+
+@app.command()
+def read_watched(
+    pattern: list[str] = typer.Argument(None),  # noqa: B008
+    replay: bool = typer.Option(False, help="Use stored replies only; never call a model."),
+) -> None:
+    """Have the AI read the reports behind watched problems, as an opinion beside a person's."""
+    config = load_config()
+    client = client_for(config, replay=replay)
+    listed = {p.id: p for p in load_watchlist().patterns}
+    for name in pattern or listed:
+        with record_run(config, "read_watched", pattern=name, replay=replay) as run:
+            run["metrics"] = watched.read_watched(
+                config, client, search_folder(config), listed[name], typer.echo
+            )
+            typer.echo(f"{name}: {json.dumps(run['metrics'])}")
+        if run["metrics"]["stopped"]:
+            raise typer.Exit(1)
 
 
 @app.command()

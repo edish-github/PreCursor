@@ -16,7 +16,7 @@ from precursor.corpus import Complaint
 from precursor.masking import Masked
 from precursor.quotes import Span, locate
 from precursor.reader.client import Reply, Request
-from precursor.signatures import Mechanism, load_taxonomy
+from precursor.signatures import Question, load_taxonomy
 
 PROMPT_VERSION = "screen-v1"
 VERDICTS = ("yes", "no", "unclear")
@@ -75,7 +75,7 @@ def schema() -> dict[str, Any]:
     }
 
 
-def system_prompt(mechanism: Mechanism) -> str:
+def system_prompt(mechanism: Question) -> str:
     condition = "the circumstances"
     if mechanism.condition:
         node = load_taxonomy(mechanism.taxonomy).axes["CONDITION"].nodes[mechanism.condition]
@@ -112,7 +112,7 @@ def _contained(text: str) -> str:
 
 
 def build_request(
-    model: str, mechanism: Mechanism, batch: Sequence[Item], thinking: str | None = None
+    model: str, mechanism: Question, batch: Sequence[Item], thinking: str | None = None
 ) -> Request:
     return Request(
         model=model,
@@ -126,7 +126,7 @@ def build_request(
 
 
 def check(
-    reply: Reply, batch: Sequence[Item], mechanism: Mechanism
+    reply: Reply, batch: Sequence[Item], mechanism: Question
 ) -> tuple[list[Reading], list[Item]]:
     """(readings, items the model skipped or answered twice). Nothing is trusted unchecked."""
     try:
@@ -146,7 +146,7 @@ def check(
     return readings, missing
 
 
-def _verify(reply: Reply, item: Item, answer: Answer, mechanism: Mechanism) -> Reading:
+def _verify(reply: Reply, item: Item, answer: Answer, mechanism: Question) -> Reading:
     rejected: list[str] = []
 
     def find(quote: str, name: str) -> Span | None:

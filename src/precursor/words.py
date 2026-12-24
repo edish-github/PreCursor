@@ -36,6 +36,9 @@ SHORTEST = 12
 COMMON_RUN = 12
 
 
+OPINIONS = "opinions.json.xz"  # an AI's reading of some reports, beside the packed windows
+
+
 class Window:
     """One packed window, opened on first use."""
 

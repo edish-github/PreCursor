@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict
 from precursor.config import ROOT, Config
 from precursor.corpus import STUDY, connect
 from precursor.masking import redact
+from precursor.reader.watched import pack_opinions
 from precursor.release.bulletins import pack_bulletins
 from precursor.release.watchlist import build_watchlist, load_watchlist
 
@@ -76,6 +77,7 @@ def build_search(config: Config) -> dict[str, Any]:
     folder = search_folder(config)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "word_groups.json").write_text(json.dumps(_word_groups()))
+    pack_opinions(config, folder)
     chosen = windows()
     with ProcessPoolExecutor(len(chosen) + 2) as pool:
         jobs = {n: pool.submit(_pack, config, folder, n, w) for n, w in chosen.items()}

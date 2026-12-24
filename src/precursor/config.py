@@ -54,6 +54,7 @@ class Reader(Strict):
     detail: ReaderModel
     benchmark_screen: ReaderModel
     benchmark_second: ReaderModel
+    watched: ReaderModel
     timeout_seconds: float
     reject_sample: int
     negative_audit: int

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import json
+import lzma
 import re
 import sqlite3
 import zlib
@@ -26,6 +27,7 @@ from precursor.records import Records, fold, rank
 from precursor.stats.panel import evaluate, expected
 from precursor.words import (
     MAX_GROUPS,
+    OPINIONS,
     WORD,
     Window,
     alike,
@@ -106,6 +108,14 @@ def router(store: Store, folder: Path) -> APIRouter:
         if name not in names:
             raise HTTPException(404, "There is no such set of complaints to search.")
         return window(name)
+
+    @lru_cache(maxsize=1)
+    def second_reader() -> dict[str, Any]:
+        path = folder / OPINIONS
+        if not path.exists():
+            return {"model": None, "read": {}}
+        found: dict[str, Any] = json.loads(lzma.decompress(path.read_bytes()))
+        return found
 
     @api.get("/windows")
     def list_windows() -> dict[str, Any]:
@@ -329,6 +339,31 @@ def router(store: Store, folder: Path) -> APIRouter:
                 for i in listed[:RECORDS]
             ],
         }
+
+    @api.get("/opinions")
+    def opinions(
+        group: Groups,
+        make: Make,
+        family: Family,
+        first_year: Year,
+        last_year: Year,
+        window: str = "now",
+    ) -> dict[str, Any]:
+        """What an AI made of these reports, if it has read most of them. It changes no count."""
+        w = chosen(window)
+        rows = of_vehicle(
+            w, w.matches(as_query(_parse(group))), vehicle(w, make, family), first_year, last_year
+        )
+        numbers = [str(n) for n in w.cells["odino"][rows]]
+        stored = second_reader()
+        asked = max(
+            stored["read"], key=lambda q: sum(n in stored["read"][q] for n in numbers), default=None
+        )
+        answers = stored["read"].get(asked, {})
+        items = {n: answers[n] for n in numbers if n in answers}
+        if 2 * len(items) < len(numbers) or not items:
+            return {"question": None, "model": None, "items": {}}
+        return {"question": asked, "model": stored["model"], "items": items}
 
     @api.get("/complaints")
     def matching_complaints(

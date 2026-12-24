@@ -9,6 +9,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import gzip
+import json
+import lzma
 import zipfile
 import zlib
 from datetime import date
@@ -20,11 +22,15 @@ from fastapi.testclient import TestClient
 
 from conftest import FIXTURES
 from precursor.adapters.bulletins import Bulletin, check_dictionary, read_period
+from precursor.api.app import create_app
 from precursor.config import Config
+from precursor.reader.screen import system_prompt
+from precursor.reader.watched import question
 from precursor.records import Records, fold, rank
 from precursor.release.bulletins import write_pack
 from precursor.release.search import search_folder
-from precursor.words import alike, named_vehicle, suggest
+from precursor.release.watchlist import load_watchlist
+from precursor.words import OPINIONS, alike, named_vehicle, suggest
 from test_release import KNEE, api, released, results  # noqa: F401 - fixtures
 
 SORENTO = {("KIA", "SORENTO"): ("KIA", "SORENTO")}
@@ -233,3 +239,40 @@ def test_a_visitor_leaving_early_is_not_an_error(api: TestClient) -> None:  # no
     assert headers[b"cache-control"] == b"public, max-age=300, s-maxage=86400"
     assert headers[b"x-content-type-options"] == b"nosniff"
     assert b"default-src 'none'" in headers[b"content-security-policy"]
+
+
+def test_the_ai_opinion_is_offered_only_when_it_read_most_reports(
+    api: TestClient,  # noqa: F811
+    released: Config,  # noqa: F811
+) -> None:
+    params = KNEE | {
+        "make": "JEEP", "family": "GRAND CHEROKEE", "first_year": 2004,
+        "last_year": 2006, "window": "past",
+    }  # fmt: skip
+    assert api.get("/api/v1/word-tests/opinions", params=params).json()["items"] == {}
+    listed = api.get("/api/v1/word-tests/complaints", params=params | {"limit": 100}).json()
+    numbers = [r["odino"] for r in listed["items"]]
+
+    def offered(read: list[str]) -> dict[str, Any]:
+        # The opinion itself is a stand-in. Only when it is shown is being tested.
+        stored = {"model": "stand-in", "read": {"q": {n: ["unclear", ""] for n in read}}}
+        path = search_folder(released) / OPINIONS
+        before = path.read_bytes()
+        path.write_bytes(lzma.compress(json.dumps(stored).encode()))
+        try:
+            fresh = TestClient(create_app(released.data / "release" / "results.sqlite"))
+            found: dict[str, Any] = fresh.get("/api/v1/word-tests/opinions", params=params).json()
+        finally:
+            path.write_bytes(before)
+        return found["items"]
+
+    assert set(offered(numbers)) == set(numbers)
+    assert offered(numbers[: (len(numbers) - 1) // 2]) == {}
+
+
+def test_a_question_built_from_a_pattern_says_what_does_not_count() -> None:
+    pattern = next(p for p in load_watchlist().patterns if p.id == "seatbelt-fails")
+    prompt = system_prompt(question(pattern))
+    assert "Seat belt will not latch or releases." in prompt
+    assert "Only a recall notice" in prompt
+    assert "{" not in prompt

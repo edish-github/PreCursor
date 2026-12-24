@@ -33,7 +33,7 @@ from precursor.reader.decide import Decision, decide, needs_second, needs_tie_br
 from precursor.reader.detail import Detail, Mark
 from precursor.reader.pacing import run_all
 from precursor.reader.screen import Item, Reading, batches
-from precursor.signatures import Mechanism
+from precursor.signatures import Mechanism, Question
 
 RETRY_BATCH = 10
 
@@ -50,7 +50,7 @@ class Stage(StrEnum):
     JOINED = "joined"  # complaints that may describe two failures at once, whatever their cause
 
 
-def readings_path(config: Config, mechanism: Mechanism, stage: str) -> Path:
+def readings_path(config: Config, mechanism: Question, stage: str) -> Path:
     return config.data / "work" / "readings" / f"{mechanism.id}-v{mechanism.version}.{stage}.jsonl"
 
 
@@ -151,7 +151,7 @@ def read(
     config: Config,
     client: ModelClient,
     reader: ReaderModel,
-    mechanism: Mechanism,
+    mechanism: Question,
     complaints: list[Complaint],
     stage: str,
     log: Callable[[str], None],
@@ -196,7 +196,7 @@ def _ask[T: (Reading, Detail)](
     config: Config,
     client: ModelClient,
     reader: ReaderModel,
-    mechanism: Mechanism,
+    mechanism: Question,
     complaints: list[Complaint],
     stage: str,
     log: Callable[[str], None],
@@ -260,7 +260,7 @@ def _key(complaint: Complaint) -> str:
     return f"{complaint.incident_key}|{complaint.text_sha256}"
 
 
-def plan_path(config: Config, mechanism: Mechanism, stage: str) -> Path:
+def plan_path(config: Config, mechanism: Question, stage: str) -> Path:
     return config.data / "work" / "plans" / f"{mechanism.id}-v{mechanism.version}.{stage}.jsonl"
 
 
@@ -298,7 +298,7 @@ def _write(path: Path, records: Sequence[Reading | Detail]) -> None:
     path.write_text("".join(json.dumps(asdict(r), sort_keys=True) + "\n" for r in records))
 
 
-def load_readings(config: Config, mechanism: Mechanism, stage: str) -> dict[str, Reading]:
+def load_readings(config: Config, mechanism: Question, stage: str) -> dict[str, Reading]:
     """Readings by narrative hash and incident."""
     path = readings_path(config, mechanism, stage)
     if not path.exists():

@@ -59,20 +59,25 @@ class Scope(Strict):
     model_years: tuple[int, int]
 
 
-class Mechanism(Strict):
+class Question(Strict):
+    """What a model is asked about each complaint."""
+
     id: str = Field(pattern=r"^[a-z0-9-]+$")
     version: int
+    taxonomy: str = "1.0.0"
+    condition: str | None = None
+    definition: str
+    includes: tuple[str, ...] = Field(min_length=1)
+    excludes: tuple[str, ...] = Field(min_length=1)
+
+
+class Mechanism(Question):
     title: str
     fixed_on: date
     author: str
     origin: str
-    taxonomy: str = "1.0.0"
     function: str
     mode: str
-    condition: str | None
-    definition: str
-    includes: tuple[str, ...] = Field(min_length=1)
-    excludes: tuple[str, ...] = Field(min_length=1)
     filter: CandidateFilter
     read_limit: int | None = None  # read a random sample when the filter selects more
     scope: Scope
