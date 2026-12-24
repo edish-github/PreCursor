@@ -22,7 +22,9 @@ It reports signals, not defects. Complaints are unverified, and nothing here pro
 
 The case file can be shared as a link, a PDF or a spreadsheet. The link holds the person's notes, not the numbers: whoever opens it sees every count worked out again from NHTSA's files. There are no accounts, and cases stay in the browser.
 
-**Proof** shows how often the method is wrong, and replays a past case month by month. In November 2004 a Jeep Grand Cherokee owner told NHTSA that a knee touching the ignition shut the vehicle off while driving. NHTSA opened an investigation in June 2014, and the recall followed that July. The replay uses only what was public in each month.
+**Proof** shows how often the method is wrong, next to a case that ended in a recall. Owners of 2021 to 2023 Hyundai Palisades wrote that seat belts came undone while driving. With words fixed before they were first run, the car stands out from January 2024. NHTSA opened an investigation that August, and the recall followed in September 2025. We chose the case knowing how it ended, so it tests the method and is not a discovery. The recall names the front seats and the second-row window seats. Seven owners report the same failure in the third row.
+
+A second case, read by AI, is replayed month by month. In November 2004 a Jeep Grand Cherokee owner told NHTSA that a knee touching the ignition shut the vehicle off while driving. NHTSA opened an investigation in June 2014, and the recall followed that July. The replay uses only what was public in each month.
 
 ## How it works
 
