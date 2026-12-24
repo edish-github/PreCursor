@@ -53,6 +53,7 @@ class Records:
             {
                 "source": r["type"],
                 "number": r["number"],
+                "campaign": r["number"],
                 "day": r["day"],
                 "last_day": r["day"],
                 "copies": 1,
@@ -98,8 +99,10 @@ class Records:
 
 
 def _campaign(document: str, campaign: str) -> str:
-    """Makers send one campaign as several documents: WTY031_TSB, WTY031_OWNR18 and so on."""
-    return campaign or re.split(r"[_\s]", document)[0]
+    """Makers send one campaign as several documents: WTY031_DP, TSB_BOD055_R1 and so on."""
+    parts = re.split(r"[_\s]+", document.strip())
+    named = campaign or next((p for p in parts if re.search(r"\d", p)), document)
+    return re.sub(r"(?<=\d)[-\s]?R(EV)?[-\s]?\d+$", "", named)  # a revision is the same campaign
 
 
 def _title(text: str) -> str:
@@ -136,7 +139,7 @@ def fold(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """One entry per campaign, keeping the best match and the first and last dates."""
     kept: dict[str, dict[str, Any]] = {}
     for item in items:
-        key = item.pop("campaign", None) or f"{item['source']} {item['number']}"
+        key = f"{item['source']} {item['campaign']}"
         if key not in kept:
             kept[key] = item
             continue
