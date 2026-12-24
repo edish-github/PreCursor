@@ -9,6 +9,7 @@ from pathlib import Path
 import typer
 import uvicorn
 
+from precursor.adapters import bulletins
 from precursor.adapters.nhtsa import SOURCES, SnapshotRegistry, fetch
 from precursor.api.app import create_app
 from precursor.bench import run_benchmark
@@ -39,10 +40,14 @@ def ingest() -> None:
     """Download the official NHTSA files and register them as snapshots."""
     config = load_config()
     registry = SnapshotRegistry(config)
-    with record_run(config, "ingest", sources=[s.name for s in SOURCES]) as run:
-        with ThreadPoolExecutor(len(SOURCES)) as pool:
-            snapshots = list(pool.map(lambda s: fetch(config, s, registry), SOURCES))
-        for snapshot in snapshots:
+    names = [s.name for s in SOURCES] + [bulletins.source_name(p) for p in bulletins.PERIODS]
+    with record_run(config, "ingest", sources=names) as run:
+        with ThreadPoolExecutor(len(names)) as pool:
+            jobs = [pool.submit(fetch, config, s, registry) for s in SOURCES]
+            jobs += [
+                pool.submit(bulletins.fetch_period, config, p, registry) for p in bulletins.PERIODS
+            ]
+        for snapshot in (j.result() for j in jobs):
             registry.add(snapshot)
             run["metrics"][snapshot.source] = {
                 "sha256": snapshot.sha256,
