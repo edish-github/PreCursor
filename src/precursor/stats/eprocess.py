@@ -11,13 +11,19 @@ ratio rises with a, dividing by the boundary value covers every smaller odds rat
 from __future__ import annotations
 
 from collections.abc import Sequence
+from functools import lru_cache
+from math import lgamma
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.special import gammaln
 
 Floats = NDArray[np.float64]
 Ints = NDArray[np.int64]
+
+
+@lru_cache(maxsize=4)
+def _log_factorials(size: int) -> Floats:
+    return np.array([lgamma(k + 1) for k in range(size)])
 
 
 def log_increments(tables: Ints, null: float, alts: Sequence[float]) -> Floats:
@@ -35,9 +41,11 @@ def log_increments(tables: Ints, null: float, alts: Sequence[float]) -> Floats:
     sizes = high - low + 1
     starts = np.concatenate(([0], np.cumsum(sizes)[:-1]))
     row = np.repeat(np.arange(len(tables)), sizes)
-    u = (np.arange(sizes.sum()) - starts[row] + low[row]).astype(np.float64)
+    u = np.arange(sizes.sum()) - starts[row] + low[row]
     n, rest, s = cohort[row], (total - cohort)[row], with_mechanism[row]
-    weight = -(gammaln(u + 1) + gammaln(n - u + 1) + gammaln(s - u + 1) + gammaln(rest - s + u + 1))
+    # Rounded up so that similar inputs share one cached table.
+    lf = _log_factorials(1 << int(total.max(initial=1) + 1).bit_length())
+    weight = -(lf[u] + lf[n - u] + lf[s - u] + lf[rest - s + u])
 
     def log_likelihood(psi: float) -> Floats:
         terms = weight + u * np.log(psi)

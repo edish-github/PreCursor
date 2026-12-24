@@ -20,7 +20,8 @@ from precursor.reader.run import load_decisions
 from precursor.recognition import for_cohort, load_matches
 from precursor.signatures import Mechanism
 from precursor.stats.calibrate import calibrate
-from precursor.stats.panel import Evidence, Panel, build_panel, evaluate, first_true
+from precursor.stats.counts import build_panel
+from precursor.stats.panel import Evidence, Panel, evaluate, first_true
 from precursor.stats.placebo import run_placebos
 
 SCHEMA = """
