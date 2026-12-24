@@ -14,6 +14,7 @@ from precursor.api.app import create_app
 from precursor.bench import run_benchmark
 from precursor.config import load_config
 from precursor.corpus import connect, selected_by_year
+from precursor.filings import fetch_filing, listed_filings
 from precursor.labels import folder, score, write_sheet
 from precursor.ledger.build import build_ledger
 from precursor.reader.run import Stage, client_for, fully_read, run_stage
@@ -51,6 +52,10 @@ def ingest() -> None:
                 f"{snapshot.sha256[:12]}  {snapshot.status}"
                 + (f"  {snapshot.quarantine_reason}" if snapshot.quarantine_reason else "")
             )
+        for name, listed in listed_filings().items():
+            fetch_filing(config, name, listed)
+            run["metrics"][name] = {"sha256": listed.file_sha256}
+            typer.echo(f"{name}  {listed.file_sha256[:12]}  OK")
 
 
 @app.command()

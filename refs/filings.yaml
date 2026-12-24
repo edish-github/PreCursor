@@ -1,0 +1,15 @@
+# Official documents that are not in NHTSA's flat files. The file and its extracted text are both
+# pinned by hash, so a changed download or a different text extractor stops the run.
+version: 1
+filings:
+  14V047-PART573-2014-02-07:
+    title: GM's Part 573 letter to NHTSA, 7 February 2014
+    recall: 14V047000
+    written: 2014-02-07
+    url: https://static.nhtsa.gov/odi/rcl/2014/RCDNN-14V047-1347P.pdf
+    file_sha256: 5d3f46b5e104bf0da445de31798a080c75bc157b5958973856a4ae42fc7dbd1a
+    text_sha256: dd9c8f9ad9015062b39781899a199a85605b3feb8c9c1aca3f656375f7a087be
+    # When NHTSA put it online is not established, so past views leave it out and use the recall
+    # record instead.
+    visible_from: null
+    note: Text comes from the scan's own text layer, so a few letters are misread.

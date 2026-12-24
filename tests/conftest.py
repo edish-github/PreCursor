@@ -11,6 +11,7 @@ import pytest
 
 from precursor.adapters.nhtsa import SOURCES, Snapshot, SnapshotRegistry
 from precursor.config import Config, load_config
+from precursor.filings import listed_filings
 from precursor.ledger.build import build_ledger
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -30,6 +31,8 @@ def register(config: Config, edit: Callable[[str, bytes], bytes] = lambda _, b: 
                 source.name, "fixture", "2026-12-23T00:00:00+00:00", sha256, size, "", "OK", None
             )
         )
+    for name in listed_filings():
+        registry.store.put([(FIXTURES / f"{name}.json").read_bytes()])
 
 
 @pytest.fixture(scope="session")
