@@ -24,7 +24,7 @@ from precursor.bench import scoreboard
 from precursor.chains import explained_links, for_vehicle, load_join, reported_links, reports_both
 from precursor.config import Config
 from precursor.context import PublicEvent, compare_with_peers, known_events, measure_publicity
-from precursor.corpus import connect, selected_by_year
+from precursor.corpus import by_key, connect, default_masker, mask, selected_by_year
 from precursor.dossier import Baseline, SignalFacts, months_between, statements
 from precursor.filings import load_filing
 from precursor.identity import squash
@@ -112,11 +112,26 @@ class _Builder:
             self._mechanism(stats)
         measured = measure(self.config, self.mechanism)
         measured["selected_by_year"] = selected_by_year(self.ledger, self.mechanism)
+        measured["example"] = self._example()
         for key, value in measured.items():
             self.out.execute(
                 "INSERT INTO trust VALUES (?, ?, ?)", (self.mechanism.id, key, json.dumps(value))
             )
         return {"signals": len(signals), "counted": len(self.counted)}
+
+    def _example(self) -> dict[str, str] | None:
+        """What the AI was sent for one counted complaint: the shortest that names its vehicle."""
+        masker = default_masker()
+        read = [(c, mask(masker, c).text) for c in by_key(self.ledger, sorted(self.counted))]
+        named = [
+            (len(c.text), c.incident_key, sent)
+            for c, sent in read
+            if "[YEAR] [MAKE] [MODEL]" in sent
+        ]
+        if not named:
+            return None
+        _, key, sent = min(named)
+        return {"key": key, "sent": redact(sent)}
 
     # Complaints -----------------------------------------------------------------------------
 

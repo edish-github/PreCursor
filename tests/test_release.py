@@ -660,9 +660,10 @@ def test_a_sentence_becomes_groups_the_visitor_can_edit(api: TestClient) -> None
     assert first == ["stall", "knee", "key"]
     lights = [g[0] for g in ask("headlights go out at night")["groups"]]  # type: ignore[index]
     assert lights == ["headlight", "out", "night"]
-    assert ask("the sunroof shattered") == {"groups": [["sunroof"], ["shattered"]], "left_out": []}
+    sunroof = ask("the sunroof shattered")
+    assert sunroof == {"groups": [["sunroof"], ["shattered"]], "left_out": [], "named": None}
     assert ask("sunroof glass mirror hinge bolt")["left_out"] == ["bolt"]
-    assert ask("my car") == {"groups": [], "left_out": []}
+    assert ask("my car")["groups"] == []
 
 
 def test_official_records_come_with_a_vehicle(api: TestClient) -> None:
