@@ -60,6 +60,7 @@ class SignalFacts:
     cohort_id: str
     complaints: int
     reports: int
+    expected: float  # at the average rate of comparable vehicles
     reports_when_flagged: int | None
     first_month: str | None
     keys: tuple[str, ...]
@@ -69,6 +70,7 @@ class SignalFacts:
     known: tuple[str, ...]
     decisions: tuple[Decision, ...]
     details: tuple[Detail, ...]
+    citations: tuple[tuple[str, str], ...]  # one counted complaint names another by number
     peers: Peers | None
     publicity: Publicity | None
     widely_known: PublicEvent | None  # when any owner could have heard of this failure
@@ -134,6 +136,11 @@ def _for(f: SignalFacts) -> Iterator[Sentence]:
             " never stood out after correcting for every vehicle tested.",
             test,
         )
+    yield (
+        f"The {f.vehicle} {_verb(f.reports, 'has', 'have')} {_count(f.reports, 'counted report')}."
+        f" At the average rate of comparable vehicles it would have {_about(f.expected)}.",
+        test,
+    )
     for x in f.links:
         if x.type == "CO_REPORTED" and x.status == "ACTIVE":
             yield (
@@ -220,6 +227,15 @@ def _repeats(f: SignalFacts) -> Iterator[Sentence]:
             f"{_count(len(pairs), 'pair')} of counted complaints"
             f" {_verb(len(pairs), 'looks', 'look')} alike and may come from the same person. Both"
             " are still counted.",
+            _complaints(keys),
+        )
+    if f.citations:
+        keys = sorted({k for pair in f.citations for k in pair})
+        n = len(f.citations)
+        yield (
+            f"{_count(n, 'counted complaint')} {_verb(n, 'names', 'name')} another one here by its"
+            " NHTSA number. The writer may be the same person, or may have read the other report."
+            " Both are still counted.",
             _complaints(keys),
         )
 
@@ -379,6 +395,10 @@ def months_between(label: str, later: date) -> int:
 
 def _count(n: int, noun: str) -> str:
     return f"{n} {noun}{'' if n == 1 else 's'}"
+
+
+def _about(value: float) -> str:
+    return "fewer than 0.1" if value < 0.1 else f"about {value:.1f}"
 
 
 def _verb(n: int, one: str, many: str) -> str:

@@ -32,6 +32,7 @@ from precursor.reader.decide import Decision
 from precursor.reader.detail import Detail
 from precursor.reader.run import Stage, load_decisions, load_details, load_readings
 from precursor.recognition import RecallMatch, load_matches
+from precursor.references import Citation, citations
 from precursor.release.trust import measure
 from precursor.runs import code_version
 from precursor.signatures import LATEST_TAXONOMY, Mechanism, load_taxonomy
@@ -54,8 +55,10 @@ def build_release(config: Config, mechanisms: Iterable[Mechanism]) -> dict[str, 
     summary: dict[str, Any] = {}
     with connect(config) as ledger, sqlite3.connect(partial) as out:
         out.executescript((HERE / "schema.sql").read_text())
+        cited = citations(ledger)
         for mechanism in mechanisms:
-            summary[mechanism.id] = _Builder(config, ledger, out, mechanism).run()
+            summary[mechanism.id] = _Builder(config, ledger, out, mechanism, cited).run()
+        _citations(out, cited)
         _documents(ledger, out)
         _filings(config, out)
         _definitions(out)
@@ -86,7 +89,9 @@ class _Builder:
         ledger: duckdb.DuckDBPyConnection,
         out: sqlite3.Connection,
         mechanism: Mechanism,
+        cited: list[Citation],
     ) -> None:
+        self.cited = cited
         self.config, self.ledger, self.out, self.mechanism = config, ledger, out, mechanism
         self.decisions = load_decisions(config, mechanism)
         self.details = load_details(config, mechanism)
@@ -222,7 +227,7 @@ class _Builder:
         for (make, family), keys in sorted(by_vehicle.items()):
             cohorts = stats.execute(
                 """SELECT cohort_id, first_year, last_year, registered_month, alone_month,
-                  corrected_month, complaints, reports, peak_log10_e FROM hypothesis
+                  corrected_month, complaints, reports, expected, peak_log10_e FROM hypothesis
                 WHERE source_kind = 'MECHANISM' AND make = ? AND family = ? AND reports > 0
                 ORDER BY corrected_month NULLS LAST, alone_month NULLS LAST,
                   last_year - first_year, peak_log10_e DESC, cohort_id""",
@@ -261,7 +266,7 @@ class _Builder:
             codes.append("LOW_SUPPORT")
         if len(set(in_time)) < self.config.statistics.min_months:
             codes.append("SINGLE_PERIOD")
-        if lead[8] < -log10(self.config.statistics.alpha) or not (codes or corrected or alone):
+        if lead[9] < -log10(self.config.statistics.alpha) or not (codes or corrected or alone):
             codes.append("EVIDENCE_BELOW_THRESHOLD")
         matches = self._matches(make, family, first_year, last_year)
         own = self._events(signal_id, make, family, first_year, last_year, matches)
@@ -312,6 +317,7 @@ class _Builder:
             cohort_id=cohort_id,
             complaints=lead[6],
             reports=lead[7],
+            expected=lead[8],
             reports_when_flagged=len(in_time) if flagged_on else None,
             first_month=min(months, default=None),
             keys=tuple(keys),
@@ -321,6 +327,9 @@ class _Builder:
             known=tuple(m.campaign for m in known),
             decisions=tuple(self._family(make, family)),
             details=tuple(details),
+            citations=tuple(
+                (c.source, c.target) for c in self.cited if {c.source, c.target} <= set(keys)
+            ),
             peers=compare_with_peers(
                 self.ledger,
                 self.mechanism,
@@ -353,7 +362,7 @@ class _Builder:
                     lead[6],
                     lead[7],
                     facts.reports_when_flagged,
-                    lead[8],
+                    lead[9],
                     facts.first_month,
                     recall.campaign if recall else None,
                     _day(recall.visible_from) if recall else None,
@@ -559,6 +568,17 @@ class _Builder:
             count(DISTINCT make || family) FILTER (later_recall IS NOT NULL)
           FROM hypothesis WHERE corrected_month IS NOT NULL GROUP BY ALL ORDER BY ALL""").fetchall()
         _insert(self.out, "source_summary", ((m.id, *r) for r in flagged))
+
+
+def _citations(out: sqlite3.Connection, cited: list[Citation]) -> None:
+    """Complaints that name, or are named by, a complaint in these results."""
+    stored = {k for (k,) in out.execute("SELECT key FROM complaint")}
+    rows = [c for c in cited if {c.source, c.target} & stored]
+    _insert(
+        out,
+        "citation",
+        ((c.source, _day(c.source_day), c.target, _day(c.target_day)) for c in rows),
+    )
 
 
 def _documents(ledger: duckdb.DuckDBPyConnection, out: sqlite3.Connection) -> None:

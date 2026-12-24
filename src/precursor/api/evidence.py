@@ -51,8 +51,23 @@ def with_evidence(store: Store, complaint: dict[str, Any]) -> dict[str, Any]:
             "SELECT mechanism_id, outcome, basis, signal_id FROM decision WHERE complaint_key = ?",
             complaint["key"],
         ),
+        "names": _named(store, "source", "target", complaint["key"]),
+        "named_by": _named(store, "target", "source", complaint["key"]),
         "source_url": NHTSA.format(complaint["odino"]),
     }
+
+
+def _named(store: Store, this: str, other: str, key: str) -> list[dict[str, Any]]:
+    """Complaints linked by number. `read` says whether the AI read the other one."""
+    rows = store.rows(
+        f"""SELECT {other} AS key, {other}_day AS visible_from, c.key IS NOT NULL AS read
+        FROM citation LEFT JOIN complaint c ON c.key = {other} WHERE {this} = ? ORDER BY 2, 1""",
+        key,
+    )
+    return [
+        r | {"read": bool(r["read"]), "source_url": NHTSA.format(r["key"].split("|")[0])}
+        for r in rows
+    ]
 
 
 def router(store: Store) -> APIRouter:

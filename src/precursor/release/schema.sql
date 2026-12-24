@@ -12,7 +12,8 @@ CREATE TABLE signal(
   publicity_share REAL) WITHOUT ROWID;
 CREATE TABLE cohort(
   signal_id TEXT, cohort_id TEXT, first_year INTEGER, last_year INTEGER, registered_month TEXT,
-  alone_month TEXT, corrected_month TEXT, complaints INTEGER, reports INTEGER, peak_log10_e REAL);
+  alone_month TEXT, corrected_month TEXT, complaints INTEGER, reports INTEGER, expected REAL,
+  peak_log10_e REAL);
 CREATE TABLE look(
   signal_id TEXT, cohort_id TEXT, month TEXT, complaints INTEGER, reports INTEGER, log10_e REAL,
   hypotheses INTEGER, alone INTEGER, corrected INTEGER);
@@ -44,6 +45,9 @@ CREATE TABLE statement(
   signal_id TEXT, section TEXT, position INTEGER, text TEXT, refs TEXT);
 CREATE TABLE trust(mechanism_id TEXT, key TEXT, value TEXT, PRIMARY KEY(mechanism_id, key));
 CREATE TABLE joined(complaint_key TEXT, mechanism_id TEXT, signal_id TEXT);
+CREATE TABLE citation(
+  source TEXT, source_day TEXT, target TEXT, target_day TEXT, PRIMARY KEY(source, target))
+  WITHOUT ROWID;
 CREATE TABLE document(
   number TEXT PRIMARY KEY, manufacturer TEXT, visible_from TEXT, affected INTEGER, defect TEXT,
   consequence TEXT, remedy TEXT, text_sha256 TEXT) WITHOUT ROWID;
@@ -62,4 +66,5 @@ CREATE INDEX reading_by_complaint ON reading(complaint_key, mechanism_id);
 CREATE INDEX statement_by_signal ON statement(signal_id, section, position);
 CREATE VIRTUAL TABLE complaint_text USING fts5(
   text, content='', tokenize='porter unicode61', prefix='2 3');
+CREATE INDEX citation_by_target ON citation(target);
 CREATE INDEX complaint_by_vehicle ON complaint(make, family, model_year);
