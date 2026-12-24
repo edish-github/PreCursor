@@ -9,14 +9,23 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from precursor.api import decisions, evidence, results, search, signals, words
 from precursor.api.store import Store
 
 DEFAULT_RESULTS = Path(__file__).resolve().parents[3] / "data" / "release" / "results.sqlite"
+PAGES = Path(__file__).resolve().parents[3] / "web" / "dist"
 POLICY = "default-src 'none'; frame-ancestors 'none'"
+PAGE_POLICY = (
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self';"
+    " img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self';"
+    " frame-ancestors 'none'"
+)
 CODES = {
     403: "NOT_ALLOWED",
     404: "NOT_FOUND",
@@ -24,6 +33,35 @@ CODES = {
     409: "VERSION_CONFLICT",
     422: "VALIDATION",
 }
+
+
+class Headers:
+    """Written against ASGI directly: the framework's helper fails when a visitor leaves early."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        path = scope["path"]
+
+        async def with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["Referrer-Policy"] = "no-referrer"
+                if path.startswith("/api/v1"):
+                    # Answers are data. Opened directly in a browser, they can load and run nothing.
+                    headers["Content-Security-Policy"] = POLICY
+                    if scope["method"] == "GET" and message["status"] == 200:
+                        # Results only change with a new deployment, which empties the host's cache.
+                        shared = "public, max-age=300, s-maxage=86400"
+                        fresh = "no-store" if path.endswith("/decisions") else shared
+                        headers["Cache-Control"] = fresh
+            await send(message)
+
+        await self.app(scope, receive, with_headers)
 
 
 def create_app(results_file: Path | None = None, decisions_file: Path | None = None) -> FastAPI:
@@ -36,23 +74,8 @@ def create_app(results_file: Path | None = None, decisions_file: Path | None = N
         title="Precursor", version="1", docs_url="/api/docs", openapi_url="/api/openapi.json"
     )
     app.add_middleware(GZipMiddleware, minimum_size=1000)
+    app.add_middleware(Headers)
     _errors(app)
-
-    @app.middleware("http")
-    async def headers(request: Request, call_next: Any) -> Response:
-        response: Response = await call_next(request)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "no-referrer"
-        path = request.url.path
-        if path.startswith("/api/v1"):
-            # Answers are data. Opened directly in a browser, they can load and run nothing.
-            response.headers["Content-Security-Policy"] = POLICY
-        if request.method == "GET" and path.startswith("/api/v1") and response.status_code == 200:
-            # Results only change with a new deployment, which empties the host's shared cache.
-            shared = "public, max-age=300, s-maxage=86400"
-            fresh = "no-store" if path.endswith("/decisions") else shared
-            response.headers["Cache-Control"] = fresh
-        return response
 
     for router in (
         results.router(store),
@@ -65,7 +88,25 @@ def create_app(results_file: Path | None = None, decisions_file: Path | None = N
         words.official_router(results_file.parent / "search"),
     ):
         app.include_router(router, prefix="/api/v1")
+    if PAGES.is_dir():
+        _pages(app)
     return app
+
+
+def _pages(app: FastAPI) -> None:
+    """The interface. Every address without a file of its own opens it, and it finds its way."""
+    app.mount("/assets", StaticFiles(directory=PAGES / "assets"))
+    page = FileResponse(PAGES / "index.html", headers={"Content-Security-Policy": PAGE_POLICY})
+
+    @app.get("/mark.svg", include_in_schema=False)
+    def mark() -> Response:
+        return FileResponse(PAGES / "mark.svg")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def interface(path: str) -> Response:
+        if path.startswith("api/"):
+            raise StarletteHTTPException(404, "There is nothing at this address.")
+        return page
 
 
 def _errors(app: FastAPI) -> None:

@@ -6,11 +6,13 @@ dates mean nothing outside these tests.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import gzip
 import zipfile
 import zlib
 from datetime import date
+from typing import Any
 
 import numpy as np
 import pytest
@@ -22,7 +24,7 @@ from precursor.config import Config
 from precursor.records import Records, fold, rank
 from precursor.release.bulletins import write_pack
 from precursor.release.search import search_folder
-from precursor.words import alike
+from precursor.words import alike, named_vehicle
 from test_release import KNEE, api, released, results  # noqa: F401 - fixtures
 
 SORENTO = {("KIA", "SORENTO"): ("KIA", "SORENTO")}
@@ -66,6 +68,7 @@ def test_records_using_the_searched_words_come_first(records: Records) -> None:
     assert {i["number"][:6] for i in listed[:2]} == {"WTY031", "SC330_"}
     assert all("head" in i["text"].lower() for i in listed[:2])
     assert not listed[-1]["relevant"]
+    assert len({i["campaign"] for i in listed}) == len(listed) == 3
     assert sum(i["copies"] for i in listed) == len(items)
     assert all(i["day"] <= i["last_day"] for i in listed)
 
@@ -159,3 +162,67 @@ def test_repeated_reports_are_paired_but_not_merged() -> None:
     assert pairs[("10128091", "10128093")] == "SAME_WORDS"
     assert ("10101116", "10480814") not in pairs
     assert all(a < b for a, b in pairs)
+
+
+def test_the_replay_landscape_holds_only_confirmed_reports(api: TestClient) -> None:  # noqa: F811
+    ground = api.get("/api/v1/word-tests/ground", params={"window": "past"}).json()
+    replay = api.get("/api/v1/word-tests/ground/key-contact-shutoff").json()
+    assert len(replay["months"]) == ground["months"]
+    raised: dict[int, int] = {}
+    for place, _, n in replay["rise"]:
+        raised[place] = raised.get(place, 0) + n
+    assert replay["vehicles"]
+    for v in replay["vehicles"]:
+        assert ground["vehicles"][v["place"]] == [v["make"], v["family"]]
+        listed = api.get(f"/api/v1/signals/{v['id']}/reports").json()["total"]
+        assert raised[v["place"]] == listed
+    assert api.get("/api/v1/word-tests/ground/nothing").status_code == 404
+
+
+def test_the_example_shows_what_the_ai_was_sent(api: TestClient) -> None:  # noqa: F811
+    example = api.get("/api/v1/trust", params={"mechanism": "key-contact-shutoff"}).json()[
+        "example"
+    ]
+    complaint = api.get(f"/api/v1/complaints/{example['key']}").json()
+    assert "[MAKE]" in example["sent"]
+    assert complaint["make"].lower() not in example["sent"].lower()
+
+
+def test_naming_a_car_points_at_it_and_never_searches_for_its_name() -> None:
+    listed = {"makes": {"chevy": "CHEVROLET"}, "models": ["SORENTO"], "ignored": [], "groups": []}
+    families = [("KIA", "SORENTO"), ("FORD", "EDGE"), ("FORD", "F-150"), ("CHEVROLET", "BOLT EV"),
+                ("CHEVROLET", "BOLT EUV")]  # fmt: skip
+
+    def ask(text: str) -> tuple[str, object]:
+        rest, named = named_vehicle(listed, families, text)
+        return " ".join(rest.split()).lower(), named and (named["make"], named["family"])
+
+    assert ask("my 2017 Ford Edge leaks coolant") == ("my leaks coolant", ("FORD", "EDGE"))
+    assert ask("ford f-150 stalls") == ("stalls", ("FORD", "F-150"))
+    assert ask("Chevy stalls") == ("stalls", ("CHEVROLET", None))
+    assert ask("chevy bolt catches fire") == ("catches fire", ("CHEVROLET", None))
+    assert ask("sorento headlights go out") == ("headlights go out", ("KIA", "SORENTO"))
+    # Without a make, an ordinary word stays a word.
+    assert ask("seat has a sharp edge") == ("seat has a sharp edge", None)
+
+
+def test_a_visitor_leaving_early_is_not_an_error(api: TestClient) -> None:  # noqa: F811
+    """Typing quickly cancels requests. Each one used to fill the log with a crash."""
+    app: Any = api.app
+    sent: list[Any] = []
+
+    async def gone() -> dict[str, Any]:
+        return {"type": "http.disconnect"}
+
+    async def send(message: Any) -> None:
+        sent.append(message)
+
+    scope = {
+        "type": "http", "method": "GET", "path": "/api/v1/health", "raw_path": b"/api/v1/health",
+        "query_string": b"", "headers": [], "scheme": "http", "server": ("test", 80),
+        "client": ("test", 1), "root_path": "", "http_version": "1.1",
+    }  # fmt: skip
+    asyncio.run(app(scope, gone, send))
+    headers = dict(sent[0]["headers"])
+    assert headers[b"x-content-type-options"] == b"nosniff"
+    assert b"default-src 'none'" in headers[b"content-security-policy"]
