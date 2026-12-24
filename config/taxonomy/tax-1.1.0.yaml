@@ -1,0 +1,128 @@
+# Fixed vocabularies. The reader may only use these ids, and may always answer NONE_OF_THESE.
+# SYSTEM is NHTSA's own component list and comes from the complaint record, not from the AI.
+# The other axes are written for Precursor. A change creates a new version; old runs keep theirs.
+version: 1.1.0   # 1.0.0 plus the condition RAIN_OR_WIPERS
+fixed_on: 2026-12-24
+axes:
+  SYSTEM:
+    source: NHTSA complaint file, COMPDESC field, first segment
+    nodes:
+      ELECTRICAL SYSTEM: {definition: "Filed under electrical system"}
+      AIR BAGS: {definition: "Filed under air bags"}
+      STEERING: {definition: "Filed under steering"}
+      ENGINE: {definition: "Filed under engine, or engine and engine cooling"}
+      POWER TRAIN: {definition: "Filed under power train"}
+      SERVICE BRAKES: {definition: "Filed under service brakes, any type"}
+      VEHICLE SPEED CONTROL: {definition: "Filed under vehicle speed control"}
+      EXTERIOR LIGHTING: {definition: "Filed under exterior lighting"}
+      STRUCTURE: {definition: "Filed under structure"}
+      FUEL/PROPULSION SYSTEM: {definition: "Filed under fuel or propulsion system"}
+      SUSPENSION: {definition: "Filed under suspension"}
+      SEAT BELTS: {definition: "Filed under seat belts"}
+      UNKNOWN OR OTHER: {definition: "Filed under unknown or other"}
+  FUNCTION:
+    source: Precursor, following the vehicle functions in the product specification
+    nodes:
+      PROPULSION:
+        definition: The engine or motor keeps running and moves the vehicle.
+        includes: Stalling, shutting off, losing all drive power.
+        excludes: Failure to start while parked, unless the vehicle also shut off.
+      ELECTRICAL_POWER:
+        definition: The vehicle's electrical supply stays on.
+        includes: Everything going dead, loss of all lights and gauges at once.
+        excludes: One failed lamp or accessory.
+      IGNITION_KEY_CONTROL:
+        definition: The key and ignition switch hold and change position only when intended.
+        includes: Key turning by itself, switch slipping out of run, key stuck or removable while driving.
+        excludes: Remote or key-fob battery problems.
+      TRANSMISSION_GEAR_CONTROL:
+        definition: The transmission holds and changes gear as commanded.
+        includes: Slipping, unintended neutral, rollaway from park.
+        excludes: Engine shut-off.
+      STEERING_ASSIST:
+        definition: Power assistance makes the wheel easy to turn.
+        includes: Heavy or stiff steering, power steering failure.
+        excludes: Wheel fully locked.
+      STEERING_CONTROL:
+        definition: Turning the wheel directs the vehicle.
+        includes: Locked, disconnected or self-steering wheel.
+        excludes: Heavy steering that still works.
+      BRAKING:
+        definition: The brakes slow the vehicle as expected.
+        includes: Loss of brakes or of brake assist, longer stopping.
+        excludes: Noise or wear with normal stopping.
+      STABILITY_TRACTION:
+        definition: Traction and stability systems act correctly.
+        includes: False activation, warning with loss of function.
+        excludes: Skidding from weather alone.
+      OCCUPANT_RESTRAINT_DEPLOYMENT:
+        definition: Airbags deploy when needed and only then.
+        includes: Airbags not deploying in a crash, deploying without one.
+        excludes: A warning light with no crash.
+      SEAT_BELT_RESTRAINT:
+        definition: Seat belts latch, lock and hold.
+        includes: Unlatching, failing to lock.
+        excludes: Comfort complaints.
+      ADAS_FUNCTION:
+        definition: Driver-assistance features act correctly.
+        includes: False automatic braking, failed warnings.
+        excludes: Ordinary brakes.
+      STRUCTURAL_INTEGRITY:
+        definition: Frame, body and glass stay intact.
+        includes: Rust-through, cracks, separation.
+        excludes: Damage caused by a crash.
+      DOOR_LATCHING:
+        definition: Doors, hood and tailgate stay shut and open when needed.
+        includes: Opening while driving.
+        excludes: Broken remote locks.
+      FUEL_CONTAINMENT:
+        definition: Fuel stays inside the system.
+        includes: Leaks, strong fuel smell.
+        excludes: High fuel use.
+      FIRE_CONTAINMENT:
+        definition: The vehicle does not burn or smoke.
+        includes: Fire, melting, smoke.
+        excludes: Steam from the radiator.
+      VISIBILITY_LIGHTING:
+        definition: Lights, wipers and glass let the driver see and be seen.
+        includes: Headlights or brake lights failing.
+        excludes: Lights lost only because everything lost power.
+      DRIVER_INFORMATION:
+        definition: Gauges and warnings tell the driver the truth.
+        includes: Wrong fuel gauge, dead instrument panel.
+        excludes: A warning light that is correct.
+  MODE:
+    source: Precursor, following common failure-mode categories
+    nodes:
+      LOSS: {definition: The function stops completely.}
+      DEGRADED: {definition: The function works worse than it should.}
+      INTERMITTENT: {definition: The function comes and goes.}
+      PARTIAL: {definition: Only part of the function works.}
+      UNINTENDED: {definition: The function acts when it should not.}
+      EXCESSIVE: {definition: The function acts too strongly.}
+      DELAYED: {definition: The function acts too late.}
+  CONDITION:
+    source: Precursor
+    nodes:
+      KEY_OR_KEYCHAIN_CONTACT:
+        definition: A knee, hand, key ring or its weight touches or moves the key or ignition switch.
+      AT_SPEED: {definition: The vehicle is being driven.}
+      ROAD_IMPACT_BUMP: {definition: "A bump, pothole or jolt comes just before."}
+      TURNING: {definition: The driver is turning the wheel.}
+      RAIN_OR_WIPERS: {definition: "It is raining, the vehicle just got wet, or the wipers are running."}
+      BRAKING: {definition: The driver is braking.}
+      AT_START: {definition: While starting or just after.}
+      PARKED: {definition: The vehicle is parked.}
+      COLD: {definition: Cold weather or a cold engine.}
+      HOT: {definition: Hot weather or a hot engine.}
+      AFTER_REPAIR_OR_RECALL: {definition: After a repair or recall work on the same part.}
+  CONSEQUENCE:
+    source: NHTSA complaint file flags, plus statements in the text
+    nodes:
+      CRASH: {definition: The vehicle hit something or was hit.}
+      FIRE: {definition: The vehicle burned.}
+      INJURY: {definition: Someone was hurt.}
+      DEATH: {definition: Someone died.}
+      STALL_IN_TRAFFIC: {definition: The vehicle stopped where others were moving.}
+      LOSS_OF_CONTROL: {definition: The driver could not control the vehicle.}
+      NEAR_MISS: {definition: A crash was narrowly avoided.}

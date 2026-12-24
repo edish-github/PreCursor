@@ -1,0 +1,7 @@
+# Keyword baseline: the word search that suggested this mechanism, fixed before the later
+# complaints were looked at. Both patterns must match the same complaint.
+mechanism: wet-weather-shutoff
+fixed_on: 2026-12-24
+all_of:
+  - \b(RAIN|RAINING|RAINY|CAR ?WASH|PUDDLE|WET ROAD|WIPERS?)
+  - (STALL|SHUT(S|TING)? (OFF|DOWN)|DIED|DIES|DYING|LOST (ALL )?POWER|LOSES (ALL )?POWER|LOSS OF POWER|WON.?T START|WOULD NOT START|WOULDN.?T START|CUT(S|TING)? (OFF|OUT))

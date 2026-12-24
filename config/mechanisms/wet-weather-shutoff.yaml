@@ -1,0 +1,33 @@
+id: wet-weather-shutoff
+version: 1
+title: Rain or wiper use shuts the vehicle off
+fixed_on: 2026-12-24
+author: Precursor team
+origin: >-
+  Chosen by word search on complaints public by 30 June 2025, where the 2021 to 2023 Toyota
+  Corolla Cross and the 2022 to 2024 Toyota RAV4 stood out. It was then fixed, and is tested only
+  on complaints that became public later. Those two vehicles are the ones we expected to find.
+taxonomy: 1.1.0
+function: PROPULSION
+mode: LOSS
+condition: RAIN_OR_WIPERS
+definition: >-
+  In rain, just after getting wet, or while the windshield wipers are running, the engine or the
+  whole vehicle shuts off, stalls or loses drive power, or stops at a halt and does not restart.
+includes:
+  - The engine or vehicle shuts off in traffic while it is raining or the wipers are on.
+  - Automatic stop-start turns the engine off and it does not restart while the wipers are on.
+  - The vehicle stalls or loses drive power during or just after rain, a car wash or a puddle.
+excludes:
+  - Rain or wipers are mentioned, but not as the conditions when the power was lost.
+  - Only the wipers, lights, screens or warnings fail, and the vehicle keeps its power.
+  - The vehicle was driven into deep water or a flood.
+  - The vehicle does not start after standing parked, and lost no power while in use.
+  - The vehicle slides or loses grip on a wet road.
+filter:
+  any_word_starting_with: [WIPER, RAIN, CAR WASH, CARWASH, PUDDLE]
+scope:
+  visible_from: 2025-07-01
+  visible_to: 2026-12-21    # the newest complaint in the stored file
+  model_years: [2015, 2027]
+examples: []
