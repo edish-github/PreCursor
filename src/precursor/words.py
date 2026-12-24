@@ -12,6 +12,7 @@ import re
 import sqlite3
 import threading
 from collections import Counter
+from collections.abc import Iterable
 from contextlib import closing
 from functools import lru_cache
 from itertools import combinations
@@ -110,6 +111,44 @@ def as_query(groups: list[list[str]]) -> str:
     if not all(WORD.fullmatch(w) for g in groups for w in g):
         raise ValueError("only plain words can be searched")
     return " AND ".join("(" + " OR ".join(f'"{w}"' for w in g) + ")" for g in groups)
+
+
+def named_vehicle(
+    listed: dict[str, Any], families: list[tuple[str, str]], text: str
+) -> tuple[str, dict[str, str | None] | None]:
+    """The sentence without the vehicle it names or any year, and that vehicle.
+
+    A name must never become a search word: owners name their own vehicle, so searching for "ford"
+    makes every Ford stand out. A model without its make counts only if the name is distinctive,
+    since "escape" and "focus" are ordinary words.
+    """
+    spoken = re.sub(r"[^A-Z0-9]+", " ", text.upper())
+    spoken = f" {re.sub(r'\b(19|20)[0-9]{2}\b', ' ', spoken)} "
+
+    def find(names: Iterable[str]) -> str | None:
+        plain = {n: f" {re.sub(r'[^A-Z0-9]+', ' ', n)} " for n in names}
+        found = [n for n, p in plain.items() if p in re.sub(r" +", " ", spoken)]
+        return max(found, key=len, default=None)
+
+    makes = {m: m for m, _ in families} | {k.upper(): v for k, v in listed["makes"].items()}
+    said = find(makes)
+    make = makes[said] if said else None
+    models = {f: m for m, f in families if m == make} if make else {
+        f: m for m, f in families if f in listed["models"]
+    }  # fmt: skip
+    family = find(models)
+    word = family
+    if make and family is None:
+        # "Chevy Bolt" is sold as the Bolt EV and the Bolt EUV. The word still isn't the problem.
+        word = find(f.split()[0] for f in models)
+        same = [f for f in models if word and f.split()[0] == word]
+        family = same[0] if len(same) == 1 else None
+    if said is None and family is None:
+        return spoken, None
+    for name in filter(None, (said, word)):
+        words = re.sub(r"[^A-Z0-9]+", " ", name)
+        spoken = re.sub(r" +", " ", spoken).replace(f" {words} ", " ")
+    return spoken, {"make": make or models[family or ""], "family": family}
 
 
 def suggest(listed: dict[str, Any], text: str) -> dict[str, list[Any]]:

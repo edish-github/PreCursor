@@ -2,6 +2,8 @@
 # and can change the groups. `words` are searched. `typed` only helps recognise what was meant,
 # because those words are too common in complaints to search for. Endings are handled by the index.
 version: 1
+# What people call makes whose official names are longer.
+makes: {chevy: CHEVROLET, vw: VOLKSWAGEN, mercedes: MERCEDES-BENZ, landrover: LAND ROVER}
 groups:
   - words: [stall, shut, shutoff, shutdown, died, dies, quit]
     typed: ["off", cuts, cutting, stops, stopped]

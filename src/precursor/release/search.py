@@ -58,7 +58,13 @@ class WordGroup(BaseModel):
 def _word_groups() -> dict[str, Any]:
     listed = yaml.safe_load((ROOT / "config" / "word_groups.yaml").read_text())
     groups = [WordGroup.model_validate(g).model_dump() for g in listed["groups"]]
-    return {"groups": groups, "ignored": listed["ignored"].split()}
+    distinctive = (ROOT / "refs" / "distinctive_models.txt").read_text().splitlines()
+    return {
+        "groups": groups,
+        "ignored": listed["ignored"].split(),
+        "makes": listed["makes"],
+        "models": distinctive,
+    }
 
 
 def search_folder(config: Config) -> Path:

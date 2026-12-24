@@ -32,6 +32,7 @@ from precursor.words import (
     as_query,
     describe,
     leads,
+    named_vehicle,
     of_vehicle,
     spans,
     suggest,
@@ -119,7 +120,9 @@ def router(store: Store, folder: Path) -> APIRouter:
     @api.get("/words")
     def words(text: Annotated[str, Query(min_length=2, max_length=300)]) -> dict[str, Any]:
         """Turn a sentence into word groups the visitor can check and change."""
-        return suggest(json.loads((folder / "word_groups.json").read_text()), text)
+        listed = json.loads((folder / "word_groups.json").read_text())
+        rest, named = named_vehicle(listed, chosen("now").families, text)
+        return suggest(listed, rest) | {"named": named}
 
     @api.get("")
     def word_test(group: Groups, window: str = "now") -> dict[str, Any]:
@@ -171,6 +174,39 @@ def router(store: Store, folder: Path) -> APIRouter:
             "vehicles": [list(w.families[i]) for i in w.order],
             # Little-endian 16-bit counts, vehicle by vehicle, compressed.
             "counts": base64.b64encode(zlib.compress(monthly.astype("<u2").tobytes(), 9)).decode(),
+        }
+
+    @api.get("/ground/{mechanism_id}")
+    def confirmed(mechanism_id: str) -> dict[str, Any]:
+        """The same landscape raised by complaints the AI confirmed, for looking back in time."""
+        w = chosen("past")
+        place = {f: int(w.place[i]) for i, f in enumerate(w.families)}
+        counted = store.rows(
+            """SELECT c.make, c.family, substr(c.visible_from, 1, 7) AS month, count(*) AS reports
+            FROM decision d JOIN complaint c ON c.key = d.complaint_key
+            WHERE d.mechanism_id = ? AND d.outcome = 'COUNTED' GROUP BY 1, 2, 3""", mechanism_id,
+        )  # fmt: skip
+        if not counted:
+            raise HTTPException(404, "There is no such mechanism.")
+        flagged = store.rows(
+            """SELECT id, make, family, first_year, last_year, corrected_month, recalled_later,
+              recalled_on FROM signal WHERE mechanism_id = ? AND state = 'FLAGGED'
+            ORDER BY position""", mechanism_id,
+        )  # fmt: skip
+        last = w.panel.shape[2] - 1
+        return {
+            "window": "past",
+            "months": [w.panel.month_label(m) for m in range(last + 1)],
+            "rise": [
+                (place[r["make"], r["family"]], _month_index(w, r["month"]), r["reports"])
+                for r in counted
+                if (r["make"], r["family"]) in place
+            ],
+            "vehicles": [
+                v | {"place": place[v["make"], v["family"]]}
+                for v in flagged
+                if (v["make"], v["family"]) in place
+            ],
         }
 
     def vehicle(w: Window, make: str, family: str) -> int:
