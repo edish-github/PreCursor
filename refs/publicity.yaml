@@ -1,0 +1,9 @@
+# Events that made a failure widely known and so could prompt owners of any vehicle to report it.
+# Chosen before the AI-confirmed counts existed. A vehicle's own recall or investigation for the
+# same failure also counts, and is found from the records rather than listed here.
+version: 1
+key-contact-shutoff:
+  - recall: 14V047000
+    why: >-
+      GM's first ignition switch recall. Ignition complaints about other makers' vehicles that
+      mention GM: 0 from June 2013 to January 2014, then 6, 20 and 21 in the next three months.
