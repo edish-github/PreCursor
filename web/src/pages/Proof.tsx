@@ -29,9 +29,12 @@ export function Proof() {
   const [sheet, setSheet] = useState<"bench" | "data" | "read" | null>(null);
   const recount = useApi<Recount>(recountUrl(BELTS));
   const belts = recount.data;
-  const watch = useApi<Watchlist>(url("/watchlist", { limit: 1 })).data;
-  const ahead = useApi<LookAhead>(url("/watchlist/look-ahead")).data;
-  const bench = useApi<Bench>(url("/benchmark")).data;
+  const watched = useApi<Watchlist>(url("/watchlist", { limit: 1 }));
+  const followed = useApi<LookAhead>(url("/watchlist/look-ahead"));
+  const drawn = useApi<Bench>(url("/benchmark"));
+  const [watch, ahead, bench] = [watched.data, followed.data, drawn.data];
+  // Shown together, so nothing moves under the reader.
+  const ready = [recount, watched, followed, drawn].every((call) => call.data || call.error);
   const about = useApi<About>(url("/about")).data;
   const placebo = watch?.placebo;
   const same = ahead?.read_by_hand.filter((r) => r.same === "yes").length ?? 0;
@@ -45,110 +48,112 @@ export function Proof() {
           How often are we wrong?
         </h1>
         {recount.error ? <Problem error={recount.error} retry={recount.retry} /> : null}
-        <div className="proofs enter">
-          <section className="dark wide">
-            <div className="split">
-              <div>
-                <h2 className="sub" style={{ fontSize: "clamp(26px, 2.6vw, 34px)" }}>
-                  Seat belts that came undone on their own
-                </h2>
-                <p className="soft">
-                  Owners of Hyundai Palisades wrote that belts released mid-drive, some with a child in the seat. The words were
-                  fixed before we ran them. We chose this case knowing how it ended, so it tests the method. It isn't a
-                  discovery.
-                </p>
+        {ready ? (
+          <div className="proofs enter">
+            <section className="dark wide">
+              <div className="split">
+                <div>
+                  <h2 className="sub" style={{ fontSize: "clamp(26px, 2.6vw, 34px)" }}>
+                    Seat belts that came undone on their own
+                  </h2>
+                  <p className="soft">
+                    Owners of Hyundai Palisades wrote that belts released mid-drive, some with a child in the seat. The words were
+                    fixed before we ran them. We chose this case knowing how it ended, so it tests the method. It isn't a
+                    discovery.
+                  </p>
+                </div>
+                <button type="button" className="btn white" onClick={() => go(`/case/${openCase(BELTS, BELTS).id}/compare`)}>
+                  Go through it
+                </button>
               </div>
-              <button type="button" className="btn white" onClick={() => go(`/case/${openCase(BELTS, BELTS).id}/compare`)}>
-                Go through it
-              </button>
-            </div>
-            {belts?.status === "TESTED" && belts.corrected_month ? (
-              <Timeline
-                steps={[
-                  { on: belts.months[belts.line.findIndex((v) => v > 0)]!, what: "First report we count" },
-                  { on: belts.corrected_month, what: "It stands out" },
-                  { on: BELTS.kept[0]!.day, what: "NHTSA investigates" },
-                  { on: BELTS.kept[2]!.day, what: "The recall" },
-                ]}
-              />
-            ) : null}
-          </section>
-
-          {placebo ? (
-            <section className="card">
-              <h2 className="sub">We searched for words that mean nothing</h2>
-              <p className="soft">
-                {Count(placebo.words.length)} ordinary words, such as “{(placebo.flagged[0]?.word ?? placebo.words[0]!).toLowerCase()}”.{" "}
-                {placebo.flagged.length
-                  ? `${Count(placebo.flagged.length)} of them made a car stand out by chance, the ${car(placebo.flagged[0]!.make, placebo.flagged[0]!.family)}. It can happen, so we show it.`
-                  : "None of them made a car stand out."}
-              </p>
-              <form
-                className="search"
-                style={{ margin: "24px 0 0", width: "100%" }}
-                onSubmit={(event: FormEvent) => {
-                  event.preventDefault();
-                  if (word.trim().length > 1) go(`/?${new URLSearchParams({ q: word.trim(), g: word.trim().toLowerCase().split(/\W+/)[0]! })}`);
-                }}
-              >
-                <input
-                  aria-label="Try a meaningless word"
-                  placeholder="Try one of your own"
-                  style={{ height: 56, fontSize: 16, background: "var(--ground)", padding: "0 64px 0 22px" }}
-                  value={word}
-                  onChange={(event) => setWord(event.target.value)}
+              {belts?.status === "TESTED" && belts.corrected_month ? (
+                <Timeline
+                  steps={[
+                    { on: belts.months[belts.line.findIndex((v) => v > 0)]!, what: "First report we count" },
+                    { on: belts.corrected_month, what: "It stands out" },
+                    { on: BELTS.kept[0]!.day, what: "NHTSA investigates" },
+                    { on: BELTS.kept[2]!.day, what: "The recall" },
+                  ]}
                 />
-                <button className="btn round" style={{ right: 4, top: 4 }} aria-label="Search for it">
-                  <Arrow />
-                </button>
-              </form>
+              ) : null}
             </section>
-          ) : null}
 
-          {ahead ? (
+            {placebo ? (
+              <section className="card">
+                <h2 className="sub">We searched for words that mean nothing</h2>
+                <p className="soft">
+                  {Count(placebo.words.length)} ordinary words, such as “{(placebo.flagged[0]?.word ?? placebo.words[0]!).toLowerCase()}”.{" "}
+                  {placebo.flagged.length
+                    ? `${Count(placebo.flagged.length)} of them made a car stand out by chance, the ${car(placebo.flagged[0]!.make, placebo.flagged[0]!.family)}. It can happen, so we show it.`
+                    : "None of them made a car stand out."}
+                </p>
+                <form
+                  className="search"
+                  style={{ margin: "24px 0 0", width: "100%" }}
+                  onSubmit={(event: FormEvent) => {
+                    event.preventDefault();
+                    if (word.trim().length > 1) go(`/?${new URLSearchParams({ q: word.trim(), g: word.trim().toLowerCase().split(/\W+/)[0]! })}`);
+                  }}
+                >
+                  <input
+                    aria-label="Try a meaningless word"
+                    placeholder="Try one of your own"
+                    style={{ height: 56, fontSize: 16, background: "var(--ground)", padding: "0 64px 0 22px" }}
+                    value={word}
+                    onChange={(event) => setWord(event.target.value)}
+                  />
+                  <button className="btn round" style={{ right: 4, top: 4 }} aria-label="Search for it">
+                    <Arrow />
+                  </button>
+                </form>
+              </section>
+            ) : null}
+
+            {ahead ? (
+              <section className="card">
+                <h2 className="sub">Simply counting reports did as well</h2>
+                <p className="soft">
+                  By the end of 2024, {ahead.main.flagged} car and problem pairs stood out with nothing official on record.
+                  Official action using the same words followed {count(ahead.main.flagged_followed)} of them, and we read{" "}
+                  {count(same)} as clearly the same fault. Picking the {ahead.most_reported.flagged} most reported pairs instead
+                  found {count(ahead.most_reported.flagged_followed)}.
+                </p>
+                <p style={{ marginTop: 20 }}>
+                  <button type="button" className="link" onClick={() => setSheet("read")}>
+                    The {count(ahead.main.flagged_followed)}, and how we read them
+                  </button>
+                </p>
+              </section>
+            ) : null}
+
             <section className="card">
-              <h2 className="sub">Simply counting reports did as well</h2>
+              <h2 className="sub">An AI read twenty-year-old reports</h2>
               <p className="soft">
-                By the end of 2024, {ahead.main.flagged} car and problem pairs stood out with nothing official on record.
-                Official action using the same words followed {count(ahead.main.flagged_followed)} of them, and we read{" "}
-                {count(same)} as clearly the same fault. Picking the {ahead.most_reported.flagged} most reported pairs instead
-                found {count(ahead.most_reported.flagged_followed)}.
+                In 2004, a knee against the key could switch off a Jeep. The AI read each report without being told the make of
+                car. It had to quote the owner's own words, and code checked every quote. It never writes a number.
               </p>
-              <p style={{ marginTop: 20 }}>
-                <button type="button" className="link" onClick={() => setSheet("read")}>
-                  The {count(ahead.main.flagged_followed)}, and how we read them
-                </button>
+              <p style={{ marginTop: 20, display: "flex", flexWrap: "wrap", gap: "8px 24px" }}>
+                <Link href="/proof/replay">Replay it month by month</Link>
+                <Link href="/proof/reader">See one report being read</Link>
               </p>
             </section>
-          ) : null}
 
-          <section className="card">
-            <h2 className="sub">An AI read twenty-year-old reports</h2>
-            <p className="soft">
-              In 2004, a knee against the key could switch off a Jeep. The AI read each report without being told the make of
-              car. It had to quote the owner's own words, and code checked every quote. It never writes a number.
-            </p>
-            <p style={{ marginTop: 20, display: "flex", flexWrap: "wrap", gap: "8px 24px" }}>
-              <Link href="/proof/replay">Replay it month by month</Link>
-              <Link href="/proof/reader">See one report being read</Link>
-            </p>
-          </section>
-
-          {bench ? (
-            <section className="card">
-              <h2 className="sub">Twelve past investigations, drawn by lot</h2>
-              <p className="soft">
-                We fixed the rules before drawing them, and every result is listed, including the misses.{" "}
-                {run.length ? "" : "The AI is still reading these, so there are no results to show yet."}
-              </p>
-              <p style={{ marginTop: 20 }}>
-                <button type="button" className="link" onClick={() => setSheet("bench")}>
-                  See all twelve
-                </button>
-              </p>
-            </section>
-          ) : null}
-        </div>
+            {bench ? (
+              <section className="card">
+                <h2 className="sub">Twelve past investigations, drawn by lot</h2>
+                <p className="soft">
+                  We fixed the rules before drawing them, and every result is listed, including the misses.{" "}
+                  {run.length ? "" : "The AI is still reading these, so there are no results to show yet."}
+                </p>
+                <p style={{ marginTop: 20 }}>
+                  <button type="button" className="link" onClick={() => setSheet("bench")}>
+                    See all twelve
+                  </button>
+                </p>
+              </section>
+            ) : null}
+          </div>
+        ) : null}
         <p className="tools soft">
           {about ? `Built on NHTSA's files of ${day(about.snapshots.cmpl!.observed_at.slice(0, 10))}.` : ""}
           <button type="button" className="link" onClick={() => setSheet("data")}>
