@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -100,8 +101,14 @@ def batches(items: Iterable[Item], size: int, seed: int) -> list[list[Item]]:
 
 def complaint_block(batch: Sequence[Item]) -> str:
     return "\n\n".join(
-        f'<complaint n="{n}">\n{item.masked.text}\n</complaint>' for n, item in enumerate(batch, 1)
+        f'<complaint n="{n}">\n{_contained(item.masked.text)}\n</complaint>'
+        for n, item in enumerate(batch, 1)
     )
+
+
+def _contained(text: str) -> str:
+    """A complaint must not be able to end its own tag and pose as something else."""
+    return re.sub(r"<(?=\s*/?\s*complaint)", "(", text, flags=re.IGNORECASE)
 
 
 def build_request(
