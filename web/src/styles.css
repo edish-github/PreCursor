@@ -265,6 +265,8 @@ td { padding: 14px 24px 14px 0; border-top: 1px solid var(--line); vertical-alig
 .latest { margin-top: 18px; font-family: var(--serif); font-weight: 300; font-size: 23px; line-height: 1.35; max-width: 560px; }
 
 @media (max-width: 900px) {
+  .back { grid-template-columns: 1fr auto; gap: 0 20px; }
+  .back input { order: 1; grid-column: 1 / -1; }
   .bar { min-height: 64px; grid-template-columns: 1fr auto; }
   .bar .end:empty { display: none; }
   .tabs a { padding: 10px 12px; }
@@ -324,8 +326,10 @@ td { padding: 14px 24px 14px 0; border-top: 1px solid var(--line); vertical-alig
   .dots { display: none; }
 }
 
-/* On a laptop the records, the note and the way onward all stay in view. */
+/* On a laptop the chart, the records, the note and the way onward all stay in view. */
 @media (max-height: 820px) and (min-width: 901px) {
+  .compare { min-height: 0; padding-top: 28px; padding-bottom: 20px; }
+  .chart { min-height: 230px; }
   .ask-wrong { padding: 4px 0 18px; font-size: 32px; }
   .doubts { min-height: 0; }
   .doubt.open { padding: 22px 28px; gap: 8px; }

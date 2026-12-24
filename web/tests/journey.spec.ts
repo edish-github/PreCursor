@@ -318,7 +318,9 @@ test("going back in time works when the first report is recent", async ({ page }
   const groups = [["screen", "display"], ["blank", "black", "dark"]];
   await caseOf(page, "compare", { family: "EV9", first: 2026, last: 2026, groups });
   await page.getByRole("button", { name: "Go back in time" }).click();
-  await expect(page.getByRole("slider", { name: "Month" })).toBeVisible();
+  const slider = page.getByRole("slider", { name: "Month" });
+  await expect(slider).toBeVisible();
+  expect((await slider.boundingBox())!.width, "wide enough to drag").toBeGreaterThan(250);
 });
 
 test("model years without a report say so, and a decision doesn't carry over", async ({ page }) => {
