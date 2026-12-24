@@ -114,13 +114,6 @@ def suggest(listed: dict[str, Any], text: str) -> dict[str, list[Any]]:
     return {"groups": chosen, "left_out": left_out}
 
 
-def expected(panel: Panel, reports: Ints) -> Floats:
-    """Reports each vehicle would have at everyone's average rate, by month and model year."""
-    total = panel.counts.sum(axis=0)
-    out: Floats = panel.counts * (reports.sum(axis=0) / np.maximum(total, 1))
-    return out
-
-
 def of_vehicle(w: Window, rows: Ints, family: int, first: int, last: int) -> Ints:
     year = w.cells["year"][rows] + w.panel.first_year
     kept = rows[(w.cells["family"][rows] == family) & (year >= first) & (year <= last)]

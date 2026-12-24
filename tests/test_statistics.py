@@ -11,7 +11,8 @@ from scipy.stats import nchypergeom_fisher
 
 from precursor.config import load_config
 from precursor.stats.eprocess import e_bh, log10_evidence, log_increments
-from precursor.stats.panel import Panel, evaluate
+from precursor.stats.panel import Panel, evaluate, expected
+from precursor.stats.placebo import dispersion
 
 SETTINGS = load_config().statistics
 ALTS = SETTINGS.alternatives
@@ -97,3 +98,27 @@ def test_a_flag_waits_for_enough_reports_over_enough_months() -> None:
     assert evidence.log10_e[row, 0] > np.log10(2)
     assert list(evidence.alone[row]) == [False, False, False, True]
     assert list(evidence.corrected[row]) == [False, False, False, True]
+
+
+def test_dispersion_is_one_for_random_reports_and_higher_for_clumps() -> None:
+    """Simulated counts, not real data."""
+    rng = np.random.default_rng(5)
+    counts = rng.integers(5, 60, size=(40, 6, 48))
+    panel = Panel([("M", str(i)) for i in range(40)], 2000, 24000, counts, {})
+    fair = np.zeros_like(counts)
+    for y, m in np.ndindex(6, 48):
+        fair[:, y, m] = rng.multivariate_hypergeometric(counts[:, y, m], 40)
+    found = dispersion(panel, fair)
+    assert found["monthly"] == pytest.approx(1, abs=0.05)
+    assert found["overall"] == pytest.approx(1, abs=0.25)
+    clumped = np.where(rng.random(counts.shape) < 0.1, np.minimum(counts, 20), 0)
+    monthly = dispersion(panel, clumped)["monthly"]
+    assert monthly is not None and monthly > 3
+
+
+def test_expected_reports_add_up_to_the_real_total() -> None:
+    rng = np.random.default_rng(6)
+    counts = rng.integers(1, 30, size=(12, 4, 24))
+    reports = rng.binomial(counts, 0.1)
+    panel = Panel([("M", str(i)) for i in range(12)], 2000, 24000, counts, {})
+    assert expected(panel, reports).sum() == pytest.approx(reports.sum())

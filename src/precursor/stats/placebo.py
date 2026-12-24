@@ -6,17 +6,38 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import duckdb
+import numpy as np
 import yaml
 
 from precursor.config import ROOT, Statistics
 from precursor.corpus import STUDY, scope_params
 from precursor.signatures import Mechanism
-from precursor.stats.panel import Panel, evaluate, first_true
+from precursor.stats.panel import Ints, Panel, evaluate, first_true
 
 
 def placebo_words() -> list[str]:
     words: list[str] = yaml.safe_load((ROOT / "config" / "placebos.yaml").read_text())["words"]
     return words
+
+
+def dispersion(panel: Panel, reports: Ints) -> dict[str, float | None]:
+    """How far counts spread around the test's own assumption. 1.0 means exactly as assumed.
+
+    The test treats complaints in the same month and model year as drawn at random. `monthly`
+    rises when reports arrive in clumps. `overall` also rises when some vehicles simply differ,
+    for example because more families drive them.
+    """
+    total = panel.counts.sum(axis=0)
+    drawn = reports.sum(axis=0)
+    share = panel.counts / np.maximum(total, 1)
+    gap = reports - drawn * share
+    variance = drawn * share * (1 - share) * (total - drawn) / np.maximum(total - 1, 1)
+    if not (whole := float(variance.sum())):
+        return {"monthly": None, "overall": None}
+    return {
+        "monthly": round(float((gap**2).sum()) / whole, 3),
+        "overall": round(float((gap.sum(axis=2) ** 2).sum()) / whole, 3),
+    }
 
 
 def run_placebos(
@@ -32,14 +53,15 @@ def run_placebos(
 
     def test(index: int) -> dict[str, Any]:
         keys = {row[0] for row in rows if row[index + 1]}
-        evidence = evaluate(panel, panel.count(keys), settings)
+        reports = panel.count(keys)
+        evidence = evaluate(panel, reports, settings)
         flagged = []
         for i, cohort in enumerate(evidence.cohorts):
             month = first_true(evidence.corrected[i])
             if month is not None:
-                reports = int(evidence.reports[i, month])
+                count = int(evidence.reports[i, month])
                 flagged.append(
-                    {"cohort": cohort.id, "month": panel.month_label(month), "reports": reports}
+                    {"cohort": cohort.id, "month": panel.month_label(month), "reports": count}
                 )
         return {
             "word": words[index],
@@ -47,6 +69,7 @@ def run_placebos(
             "tested": int(evidence.registered.any(axis=1).sum()),
             "crossed_alone": int(evidence.alone.any(axis=1).sum()),
             "flagged": flagged,
+            "dispersion": dispersion(panel, reports),
         }
 
     with ThreadPoolExecutor(4) as pool:

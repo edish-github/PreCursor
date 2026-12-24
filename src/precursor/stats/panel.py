@@ -114,6 +114,13 @@ def evaluate(panel: Panel, reports: Ints, settings: Statistics) -> Evidence:
     )  # fmt: skip
 
 
+def expected(panel: Panel, reports: Ints) -> Floats:
+    """Reports each vehicle would have at everyone's average rate, by month and model year."""
+    total = panel.counts.sum(axis=0)
+    out: Floats = panel.counts * (reports.sum(axis=0) / np.maximum(total, 1))
+    return out
+
+
 def correct(log10_e: Floats, registered: NDArray[np.bool_], q: float) -> NDArray[np.bool_]:
     """e-BH at every month, across everything registered by then."""
     months = range(log10_e.shape[1])

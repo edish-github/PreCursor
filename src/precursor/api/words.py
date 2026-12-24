@@ -20,14 +20,13 @@ from precursor.api.evidence import NHTSA, segments
 from precursor.api.params import Limit, Offset
 from precursor.api.store import Store
 from precursor.config import Statistics
-from precursor.stats.panel import evaluate
+from precursor.stats.panel import evaluate, expected
 from precursor.words import (
     MAX_GROUPS,
     WORD,
     Window,
     as_query,
     describe,
-    expected,
     leads,
     of_vehicle,
     suggest,

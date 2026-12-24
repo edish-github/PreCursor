@@ -21,7 +21,7 @@ from precursor.recognition import for_cohort, load_matches
 from precursor.signatures import Mechanism
 from precursor.stats.calibrate import calibrate
 from precursor.stats.counts import build_panel
-from precursor.stats.panel import Evidence, Panel, evaluate, first_true
+from precursor.stats.panel import Evidence, Floats, Panel, evaluate, expected, first_true
 from precursor.stats.placebo import run_placebos
 
 SCHEMA = """
@@ -29,7 +29,7 @@ CREATE TABLE hypothesis(
   source_kind VARCHAR, source VARCHAR, cohort_id VARCHAR, make VARCHAR, family VARCHAR,
   first_year INTEGER, last_year INTEGER, registered_month VARCHAR, alone_month VARCHAR,
   corrected_month VARCHAR, reports_when_corrected INTEGER, complaints INTEGER, reports INTEGER,
-  peak_log10_e DOUBLE, later_recall VARCHAR, later_recall_date DATE);
+  expected DOUBLE, peak_log10_e DOUBLE, later_recall VARCHAR, later_recall_date DATE);
 CREATE TABLE look(
   source_kind VARCHAR, source VARCHAR, cohort_id VARCHAR, month VARCHAR, complaints INTEGER,
   reports INTEGER, log10_e DOUBLE, hypotheses INTEGER, alone BOOLEAN, corrected BOOLEAN);
@@ -93,9 +93,11 @@ def run_stats(
         )
 
     def test(source: tuple[str, str, set[str]]) -> tuple[list[Any], list[Any]]:
-        evidence = evaluate(panel, panel.count(source[2]), config.statistics)
+        reports = panel.count(source[2])
+        evidence = evaluate(panel, reports, config.statistics)
+        average = expected(panel, reports).sum(axis=2)
         kept = _later_recalls(evidence, panel, recalls)
-        return _hypotheses(source, evidence, panel, kept), _looks(source, evidence, panel)
+        return _hypotheses(source, evidence, panel, kept, average), _looks(source, evidence, panel)
 
     path = stats_path(config, mechanism)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -134,9 +136,14 @@ def _later_recalls(evidence: Evidence, panel: Panel, recalls: list[Any]) -> dict
 
 
 def _hypotheses(
-    source: tuple[str, str, set[str]], evidence: Evidence, panel: Panel, later: dict[int, Any]
+    source: tuple[str, str, set[str]],
+    evidence: Evidence,
+    panel: Panel,
+    later: dict[int, Any],
+    average: Floats,
 ) -> list[Any]:
     rows = []
+    family = {f: i for i, f in enumerate(panel.families)}
     for i, c in enumerate(evidence.cohorts):
         registered = first_true(evidence.registered[i])
         if registered is None:
@@ -147,10 +154,12 @@ def _hypotheses(
             None if m is None else panel.month_label(m) for m in (registered, alone, corrected)
         ]
         recall = later.get(i)
+        years = slice(c.first_year - panel.first_year, c.last_year - panel.first_year + 1)
         rows.append((
             *source[:2], c.id, c.make, c.family, c.first_year, c.last_year, *months,
             None if corrected is None else int(evidence.reports[i, corrected]),
             int(evidence.complaints[i, -1]), int(evidence.reports[i, -1]),
+            float(average[family[(c.make, c.family)], years].sum()),
             float(evidence.log10_e[i].max()),
             recall.campaign if recall else None, recall.visible_from if recall else None,
         ))  # fmt: skip

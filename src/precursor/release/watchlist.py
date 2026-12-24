@@ -21,9 +21,9 @@ from pydantic import BaseModel, ConfigDict
 
 from precursor.config import ROOT, Config, Statistics
 from precursor.release.lookahead import Search, look_ahead
-from precursor.stats.panel import Evidence, Ints, correct, evaluate
+from precursor.stats.panel import Evidence, Ints, correct, evaluate, expected
 from precursor.stats.placebo import placebo_words
-from precursor.words import Window, as_query, describe, expected, leads
+from precursor.words import Window, as_query, describe, leads
 
 RECENT = 12  # months
 
