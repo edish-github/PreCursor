@@ -43,14 +43,14 @@ from precursor.release.build import build_release
 from precursor.release.lookahead import Pairs, compare
 from precursor.release.search import build_search, search_folder
 from precursor.release.trust import exact_interval
-from precursor.release.watchlist import build_watchlist, correct_together, load_watchlist
+from precursor.release.watchlist import build_watchlist, load_watchlist
 from precursor.signatures import load_mechanisms
 from precursor.stats.panel import Cohort
 from precursor.stats.placebo import placebo_words
 from precursor.stats.recheck import recheck
 from precursor.stats.run import run_stats, stats_path
 from precursor.verify import content_digest
-from precursor.words import Window, as_query
+from precursor.words import as_query
 
 MECHANISM = load_mechanisms()["key-contact-shutoff"]
 JEEP = "key-contact-shutoff--jeep-grand-cherokee"

@@ -11,7 +11,7 @@ import shutil
 import sqlite3
 import tempfile
 from collections.abc import Iterator
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,6 +30,7 @@ from precursor.reader.run import (
     run_stage,
 )
 from precursor.release.build import build_release, results_path
+from precursor.release.search import build_search, search_folder
 from precursor.signatures import Mechanism
 from precursor.stats.recheck import recheck
 from precursor.stats.run import run_stats, stats_path
@@ -48,7 +49,8 @@ class Check:
 
 def verify(config: Config, mechanisms: list[Mechanism]) -> Iterator[Check]:
     """Check each mechanism on its own, then the published file as a whole."""
-    with _workspace(config) as copy:
+    with _workspace(config) as copy, ThreadPoolExecutor(1) as beside:
+        packed = beside.submit(build_search, copy)
         with ProcessPoolExecutor(3) as pool:
             for checks in pool.map(_verify_mechanism, *zip(*((config, copy, m) for m in mechanisms),
                                                           strict=True)):  # fmt: skip
@@ -56,6 +58,19 @@ def verify(config: Config, mechanisms: list[Mechanism]) -> Iterator[Check]:
         build_release(copy, mechanisms)
         before, after = (content_digest(results_path(c)) for c in (config, copy))
         yield Check("published results", before == after, f"{before[:12]} and {after[:12]}")
+        packed.result()
+        yield _same_files(search_folder(config), search_folder(copy))
+
+
+def _same_files(published: Path, rebuilt: Path) -> Check:
+    names = sorted({f.name for folder in (published, rebuilt) for f in folder.glob("*")})
+    wrong = [
+        n for n in names
+        if not (published / n).exists() or not (rebuilt / n).exists()
+        or (published / n).read_bytes() != (rebuilt / n).read_bytes()
+    ]  # fmt: skip
+    detail = f"{len(names)} files" + (f", different: {', '.join(wrong)}" if wrong else "")
+    return Check("word test and watchlist", not wrong, detail)
 
 
 def _verify_mechanism(config: Config, copy: Config, mechanism: Mechanism) -> list[Check]:
