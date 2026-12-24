@@ -102,10 +102,7 @@ def evaluate(panel: Panel, reports: Ints, settings: Statistics) -> Evidence:
     log10_e = np.concatenate(evidence)
     seen = np.concatenate(complaints)
     registered = seen >= settings.cohort_min_complaints
-    corrected = np.stack(
-        [e_bh(log10_e[:, m], registered[:, m], settings.fdr_q) for m in range(log10_e.shape[1])],
-        axis=1,
-    )
+    corrected = correct(log10_e, registered, settings.fdr_q)
     # The evidence gate: a flag also needs enough reports, spread over enough months.
     found = np.concatenate(hits)
     months = np.concatenate(active)
@@ -115,6 +112,12 @@ def evaluate(panel: Panel, reports: Ints, settings: Statistics) -> Evidence:
         cohorts, log10_e, seen, found, months, registered,
         corrected & supported, crossed & registered & supported,
     )  # fmt: skip
+
+
+def correct(log10_e: Floats, registered: NDArray[np.bool_], q: float) -> NDArray[np.bool_]:
+    """e-BH at every month, across everything registered by then."""
+    months = range(log10_e.shape[1])
+    return np.stack([e_bh(log10_e[:, m], registered[:, m], q) for m in months], axis=1)
 
 
 def _increments(counts: Ints, reports: Ints, settings: Statistics, large: Ints) -> Floats:
