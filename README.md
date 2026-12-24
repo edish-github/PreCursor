@@ -2,11 +2,27 @@
 
 Precursor finds overlooked vehicle-safety problems in public NHTSA complaints and shows an analyst the evidence.
 
-In November 2004 a Jeep Grand Cherokee owner told NHTSA that a knee touching the ignition shut the vehicle off while driving. More owners reported the same thing. In April 2005 one of them cited two earlier complaints by number. NHTSA opened an investigation in June 2014, and the recall followed that July.
+Drivers write to NHTSA in their own words. NHTSA files each complaint by component, so one failure can be spread across several parts of the car, and one component holds many different failures. Precursor searches what owners wrote instead. Ask "headlights go out at night" and it compares every car with complaints since January 2023, names the ones that stand out, and opens the reports behind them.
 
-NHTSA files complaints by component. The same failure can be spread across several components, and one component holds many different failures. Precursor groups complaints by what happened instead: what stopped working, how, and under what condition.
+![Six cars stand out when asked about headlights going out at night](docs/images/ask.jpg)
 
 It reports signals, not defects. Complaints are unverified, and nothing here proves a cause.
+
+## From a question to a case file
+
+1. **Ask.** Describe a problem in your own words, or open one already being watched.
+2. **Read.** Go through the owners' reports one at a time. Set aside the ones about something else, and the result is worked out again without them.
+3. **Compare.** See how many reports an average car would have, and go back to any month to see what was public then.
+4. **Doubt.** Try to prove it wrong. Is it one problem? Just a popular car? One person writing many times? Already recalled? NHTSA's recalls, investigations and makers' notices are searched for you.
+5. **Decide.** Raise it, keep watching or set it aside, and say why. The decision belongs to a person.
+
+| Compare | Case file |
+|---|---|
+| ![Thirty-seven reports where three would be usual](docs/images/compare.jpg) | ![The finished case file](docs/images/file.jpg) |
+
+The case file can be shared as a link, a PDF or a spreadsheet. The link holds the person's notes, not the numbers: whoever opens it sees every count worked out again from NHTSA's files. There are no accounts, and cases stay in the browser.
+
+**Proof** shows how often the method is wrong, and replays a past case month by month. In November 2004 a Jeep Grand Cherokee owner told NHTSA that a knee touching the ignition shut the vehicle off while driving. NHTSA opened an investigation in June 2014, and the recall followed that July. The replay uses only what was public in each month.
 
 ## How it works
 
@@ -23,6 +39,7 @@ flowchart LR
   L --> S
   L --> W[Word test and watchlist<br/>no AI]
   S --> D[Dossier<br/>evidence for and against]
+  O[Recalls, investigations<br/>and makers' notices] --> R
   D & W --> R[(Read-only results)]
   R --> P[API and site]
 ```
@@ -56,11 +73,12 @@ We also froze the watchlist at December 2024 and followed it for two years. Of 8
 
 ## Run it
 
-You need Python 3.12 and [uv](https://docs.astral.sh/uv/).
+You need Python 3.12, [uv](https://docs.astral.sh/uv/), Node 24 and [pnpm](https://pnpm.io/).
 
 ```
 uv sync
-uv run precursor serve      # http://127.0.0.1:8000/api/docs
+pnpm -C web install && pnpm -C web build
+uv run precursor serve      # http://127.0.0.1:8000, API at /api/docs
 ```
 
 `serve` needs a results file at `data/release/results.sqlite`. To build one from the official files:
@@ -81,13 +99,16 @@ Reading needs a free `GEMINI_API_KEY` in `.env`. Free limits spread it over more
 ```
 uv run pytest -n 4
 uv run ruff check . && uv run mypy
+pnpm -C web check
+pnpm -C web test            # needs a results file and Chrome
 ```
 
 - Tests use real NHTSA records with private fields blanked.
+- The browser tests follow one question to a shared case file, on a desktop and a phone, and check every screen against WCAG 2.2 AA with axe.
 - The evidence test is compared with SciPy, simulated 10,000 times with no real effect, and recomputed by a second program that shares no code with it.
 - The test assumes complaints in the same month do not arrive in clumps. We measured it on 20 words that describe no failure: monthly counts spread 0.99 to 1.19 times what the test assumes, where 1.0 is exact.
 - The benchmark rules in [benchmark/protocol.md](benchmark/protocol.md) were committed before any case was drawn.
 
 ## Data
 
-Complaints, investigations and recalls come from the [NHTSA Office of Defects Investigation](https://www.nhtsa.gov/nhtsa-datasets-and-apis). This project is not affiliated with NHTSA.
+Complaints, investigations, recalls and makers' notices come from the [NHTSA Office of Defects Investigation](https://www.nhtsa.gov/nhtsa-datasets-and-apis). This project is not affiliated with NHTSA.
