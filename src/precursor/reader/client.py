@@ -79,6 +79,10 @@ class ArtifactStore:
         path = self.path(artifact_id)
         return json.loads(path.read_text()) if path.exists() else None
 
+    def reply(self, request: Request) -> Reply | None:
+        record = self.get(request.id)
+        return parse_reply(record) if record else None
+
     def put(self, request: Request, response: dict[str, Any], seconds: float) -> dict[str, Any]:
         record = {
             "artifact_id": request.id,
@@ -96,6 +100,8 @@ class ArtifactStore:
 
 
 class ModelClient(Protocol):
+    def stored(self, request: Request) -> Reply | None: ...
+
     def complete(self, request: Request) -> Reply: ...
 
 
@@ -105,13 +111,13 @@ class ReplayClient:
     def __init__(self, store: ArtifactStore) -> None:
         self.store = store
 
+    def stored(self, request: Request) -> Reply | None:
+        return self.store.reply(request)
+
     def complete(self, request: Request) -> Reply:
-        record = self.store.get(request.id)
-        if record is None:
-            raise MissingReplyError(
-                f"no stored reply for {request.model} request {request.id[:12]}"
-            )
-        return parse_reply(record)
+        if reply := self.stored(request):
+            return reply
+        raise MissingReplyError(f"no stored reply for {request.model} request {request.id[:12]}")
 
 
 class HostedClient:
@@ -122,13 +128,15 @@ class HostedClient:
         self.keys = load_keys()
         self.http = httpx.Client(timeout=timeout)
 
+    def stored(self, request: Request) -> Reply | None:
+        return self.store.reply(request)
+
     def complete(self, request: Request) -> Reply:
-        record = self.store.get(request.id)
-        if record is None:
-            started = time.monotonic()
-            response = self._send(request)
-            record = self.store.put(request, response, time.monotonic() - started)
-        return parse_reply(record)
+        if reply := self.stored(request):
+            return reply
+        started = time.monotonic()
+        response = self._send(request)
+        return parse_reply(self.store.put(request, response, time.monotonic() - started))
 
     def _send(self, request: Request) -> dict[str, Any]:
         google = is_google(request.model)

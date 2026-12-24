@@ -9,7 +9,14 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from precursor.reader.client import ModelClient, ModelError, QuotaError, Reply, Request
+from precursor.reader.client import (
+    MissingReplyError,
+    ModelClient,
+    ModelError,
+    QuotaError,
+    Reply,
+    Request,
+)
 
 
 @dataclass
@@ -53,14 +60,26 @@ def run_all(
     lock, stop = threading.Lock(), threading.Event()
     in_a_row = 0
 
+    def keep(request: Request, reply: Reply) -> None:
+        with lock:
+            outcome.replies[request.id] = reply
+            on_reply(reply)
+
     def send(request: Request) -> None:
         nonlocal in_a_row
+        # Limits apply to asking. A reply we already hold costs nothing, so it never waits.
+        if reply := client.stored(request):
+            return keep(request, reply)
         for attempt in range(attempts):
             if stop.is_set():
                 return
             pacer.wait()
             try:
                 reply = client.complete(request)
+            except MissingReplyError as error:  # a rebuild never asks, so trying again is no use
+                with lock:
+                    outcome.failures.append(str(error))
+                return
             except QuotaError as error:
                 with lock:
                     outcome.wasted[str(error)] += 1
@@ -78,9 +97,7 @@ def run_all(
             else:
                 with lock:
                     in_a_row = 0
-                    outcome.replies[request.id] = reply
-                    on_reply(reply)
-                return
+                return keep(request, reply)
         with lock:
             in_a_row += 1
             outcome.failures.append(f"{request.id[:12]} {last}")

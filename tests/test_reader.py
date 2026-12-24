@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -52,7 +54,12 @@ def answer(n: int = 1, verdict: str = "yes", failure: str = "", condition: str =
             "condition_quote": condition}  # fmt: skip
 
 
-class Obedient:
+class NothingStored:
+    def stored(self, _: Request) -> Reply | None:
+        return None
+
+
+class Obedient(NothingStored):
     """A model that answers "yes" to everything once any complaint tells it to."""
 
     def complete(self, request: Request) -> Reply:
@@ -228,7 +235,7 @@ def test_replay_never_calls_a_model_and_fails_loudly(tmp_path: Path) -> None:
     assert ReplayClient(store).complete(REQUEST).text == "hi"
 
 
-class Flaky:
+class Flaky(NothingStored):
     def __init__(self, errors: Sequence[Exception]) -> None:
         self.errors = list(errors)
         self.calls = 0
@@ -253,7 +260,19 @@ def test_the_daily_limit_stops_everything() -> None:
     assert outcome.stopped == "daily limit: PerDay=20"
 
 
-class SaysNo:
+def test_stored_replies_never_wait_for_a_limit(tmp_path: Path) -> None:
+    store = ArtifactStore(tmp_path)
+    requests = [replace(REQUEST, user=f"question {n}") for n in range(40)]
+    body = {"candidates": [{"content": {"parts": [{"text": "hi"}]}}]}
+    for request in requests[:30]:
+        store.put(request, body, 0)
+    started = time.monotonic()
+    outcome = run_all(ReplayClient(store), requests, per_minute=600)
+    assert (len(outcome.replies), len(outcome.failures), outcome.stopped) == (30, 10, None)
+    assert time.monotonic() - started < 2  # 40 requests at this limit would take four seconds
+
+
+class SaysNo(NothingStored):
     """Answers no to everything, except the complaints at some positions in the first reply."""
 
     def __init__(self, skip: int = 0) -> None:

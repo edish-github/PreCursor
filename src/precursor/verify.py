@@ -29,8 +29,10 @@ from precursor.reader.run import (
     readings_path,
     run_stage,
 )
+from precursor.reader.watched import STAGE, pack_opinions, question, read_watched
 from precursor.release.build import build_release, results_path
 from precursor.release.search import build_search, search_folder
+from precursor.release.watchlist import load_watchlist
 from precursor.signatures import Mechanism
 from precursor.stats.recheck import recheck
 from precursor.stats.run import run_stats, stats_path
@@ -59,7 +61,17 @@ def verify(config: Config, mechanisms: list[Mechanism]) -> Iterator[Check]:
         before, after = (content_digest(results_path(c)) for c in (config, copy))
         yield Check("published results", before == after, f"{before[:12]} and {after[:12]}")
         packed.result()
+        _reread_opinions(config, copy)
         yield _same_files(search_folder(config), search_folder(copy))
+
+
+def _reread_opinions(config: Config, copy: Config) -> None:
+    """The second opinions come from the reports the rebuilt watchlist names, so it goes first."""
+    folder = search_folder(copy)
+    for pattern in load_watchlist().patterns:
+        if readings_path(config, question(pattern), STAGE).exists():
+            read_watched(copy, client_for(copy, replay=True), folder, pattern, lambda _: None)
+    pack_opinions(copy, folder)
 
 
 def _same_files(published: Path, rebuilt: Path) -> Check:
