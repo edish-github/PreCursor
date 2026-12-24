@@ -144,7 +144,7 @@ button.hill:hover { background: #ffffffb8; }
 .quote.longest { font-size: clamp(20px, 1.7vw, 23px); }
 .quote .main { color: var(--ink); }
 mark { background: none; color: inherit; font-weight: 550; }
-.quote mark { background: none; color: inherit; }
+.quote mark { font-weight: inherit; }
 .source { margin-top: 24px; font-size: 15px; color: var(--soft); }
 .judge { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-top: 20px; min-height: 68px; }
 .judge .acts { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -177,7 +177,7 @@ input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border-radius
 .doubt .answer { font-size: 15px; color: var(--soft); }
 .scroller { flex: 1 1 0; min-height: 220px; overflow-y: auto; margin-right: -12px; padding-right: 12px; scrollbar-color: #4b565b transparent; scrollbar-width: thin; }
 .record { display: grid; grid-template-columns: 132px 1fr auto; gap: 4px 16px; padding: 14px 0; font-size: 15px; align-items: start; }
-.record mark { background: none; color: #fff; }
+.record mark { font-weight: inherit; color: #fff; }
 .pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 16px 0; font-size: 15px; }
 .bars { display: grid; grid-template-columns: auto 1fr auto; gap: 10px 16px; align-items: center; font-size: 15px; }
 .bars i { display: block; height: 10px; border-radius: 5px; background: #8fd6d6; min-width: 2px; }
@@ -251,6 +251,7 @@ td { padding: 14px 24px 14px 0; border-top: 1px solid var(--line); vertical-alig
   .bar .end:empty { display: none; }
   .tabs a { padding: 10px 12px; }
   .question { padding-top: 40px; text-align: left; }
+  .search { margin-inline: 0; }
   .search input { height: 60px; font-size: 17px; padding: 0 66px 0 22px; }
   .search .btn { right: 7px; top: 7px; min-height: 46px; width: 46px; }
   .pills { padding-inline: 0 24px; mask: linear-gradient(90deg, #000 88%, transparent); }
@@ -311,4 +312,4 @@ td { padding: 14px 24px 14px 0; border-top: 1px solid var(--line); vertical-alig
   .each { break-inside: avoid; }
 }
 
-.reading mark { background: none; color: #fff; }
+.reading mark { font-weight: inherit; color: #fff; }

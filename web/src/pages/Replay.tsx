@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { type Rise, useApi, url } from "../api";
-import { Landscape } from "../Landscape";
+import { Landscape, tall } from "../Landscape";
 import { Count, car, count, month, plural, years } from "../text";
 import { Bar, Problem, Waiting, useTitle } from "../ui";
 
@@ -93,7 +93,7 @@ export function Replay() {
   return (
     <div className="page sky">
       <main id="main" className="replay">
-        <Landscape window="past" view={innerWidth < 700 ? "phone" : "replay"} rise={ground.data?.rise} hills={hills} until={index} />
+        <Landscape window="past" view={tall() ? "phone" : "replay"} rise={ground.data?.rise} hills={hills} until={index} />
         <Bar />
         {failed?.error ? (
           <Problem error={failed.error} retry={failed.retry} />

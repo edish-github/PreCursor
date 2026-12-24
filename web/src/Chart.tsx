@@ -66,6 +66,9 @@ export function Chart({ months, line, usual, name, since, events, other, at }: P
   for (let i = 1; i < ends.length; i++) ends[i]!.y = Math.min(ends[i]!.y, ends[i - 1]!.y - 22);
 
   const from = since ? months.indexOf(since) : -1;
+  // Above the line on its left, or below it on its right when the left is too short.
+  const roomy = x(from) > 140;
+  const beside = x(from) + (roomy ? -14 : 16);
   const track = (event: PointerEvent) => {
     const left = box.current!.getBoundingClientRect().left;
     const i = Math.round(((event.clientX - left - 2) / (w - right - 8)) * last);
@@ -102,9 +105,9 @@ export function Chart({ months, line, usual, name, since, events, other, at }: P
           {from >= 0 && from <= at ? (
             <g>
               {small ? null : (
-                <text x={Math.max(126, x(from) - 14)} y={y(line[from]!) - 26} textAnchor="end">
+                <text x={beside} y={y(line[from]!) + (roomy ? -26 : 24)} textAnchor={roomy ? "end" : undefined}>
                   Stands out from
-                  <tspan x={Math.max(126, x(from) - 14)} dy="20">
+                  <tspan x={beside} dy="20">
                     {month(since!)}
                   </tspan>
                 </text>

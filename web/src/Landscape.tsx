@@ -18,6 +18,8 @@ const painterFor = (window: string) => {
   return made;
 };
 
+/** Tall screens show less of the ground, centred on the car that matters. */
+export const tall = () => innerWidth < Math.max(700, innerHeight);
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ease = (t: number) => 1 - (1 - t) ** 3;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -193,8 +195,8 @@ function place(land: Land, shape: Relief, view: View, hills: Hill[], size: { w: 
   const taken: { x: number; y: number; half: number }[] = [];
   return hills.filter((h) => h.name).slice(0, most).flatMap((hill) => { // prettier-ignore
     const x = middle(land, hill.place);
-    const tall = heightAt(shape.all, land.months, x, front - 0.01);
-    const [cx, cy] = project(view, x, 0.99, tall, size.w, size.h);
+    const top = heightAt(shape.all, land.months, x, front - 0.01);
+    const [cx, cy] = project(view, x, 0.99, top, size.w, size.h);
     const half = hill.name.length * 4.4 + 10;
     if (cx < half || cx > size.w - half) return [];
     let y = cy - 10;

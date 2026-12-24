@@ -2,7 +2,7 @@ import { type FormEvent, useMemo, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { type Search, type Watchlist, useApi, url } from "../api";
 import { openCase, searchUrl } from "../cases";
-import { type Hill, Landscape } from "../Landscape";
+import { type Hill, Landscape, tall } from "../Landscape";
 import { Count, about, car, count, looking, month, plural, years } from "../text";
 import { Arrow, Bar, Problem, Sheet, useTitle } from "../ui";
 
@@ -11,7 +11,6 @@ type Words = { groups: string[][]; left_out: string[]; named: Named | null };
 type Found = Search["vehicles"][number];
 
 const idOf = (v: { make: string; family: string }) => `${v.make}|${v.family}`;
-const narrow = () => innerWidth < 700;
 
 export function Ask() {
   const [params, setParams] = useSearchParams();
@@ -48,7 +47,7 @@ export function Ask() {
   const error = suggested.error ?? search.error;
   const retry = suggested.error ? suggested.retry : search.retry;
   const risen = !!found;
-  const view = risen ? (narrow() ? "phone" : "risen") : narrow() ? "phoneFlat" : "flat";
+  const view = risen ? (tall() ? "phone" : "risen") : tall() ? "phoneFlat" : "flat";
 
   return (
     <div className="page sky">
