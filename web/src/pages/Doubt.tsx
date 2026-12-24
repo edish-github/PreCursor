@@ -54,14 +54,14 @@ export function Doubt(props: StepProps) {
 
   return (
     <>
-      <h1 className="mid enter" style={{ padding: "16px 0 32px" }}>
+      <h1 className="mid enter ask-wrong">
         What would make this wrong?
       </h1>
       <div className="doubts">
         {QUESTIONS.map((q) =>
           q === open ? (
             <section key={q} className="doubt dark open" aria-label={ASKED[q]} tabIndex={-1} ref={card}>
-              <h2 className="sub" style={{ fontSize: "clamp(26px, 2.6vw, 34px)" }}>
+              <h2 className="sub">
                 {ASKED[q]}
               </h2>
               {q === "same" ? <Same {...props} readings={readings} /> : null}
@@ -95,8 +95,7 @@ function Note({ c, question }: { c: Case; question: Question }) {
     <label style={{ marginTop: "auto", paddingTop: 20, display: "block" }}>
       <span className="soft fine">Your note</span>
       <textarea
-        className="field"
-        style={{ marginTop: 8, minHeight: 76, fieldSizing: "content", maxHeight: 168 }}
+        className="field note"
         placeholder="What do you conclude?"
         value={c.notes[question] ?? ""}
         onChange={(event) => {
