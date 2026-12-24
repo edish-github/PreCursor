@@ -377,6 +377,28 @@ def router(store: Store, folder: Path) -> APIRouter:
             return {"question": None, "model": None, "items": {}}
         return {"question": asked, "model": stored["model"], "items": items}
 
+    @api.get("/reader")
+    def reader() -> dict[str, Any]:
+        """How the AI's reading went, with one report shown as it was sent and as it was quoted."""
+        stored = second_reader()
+        example = stored.get("example")
+        if example:
+            text, quote = example["text"], example["quote"]
+            start = text.find(quote)
+            spans = [{"start": start, "stop": start + len(quote)}] if start >= 0 else []
+            example = {
+                "odino": example["odino"],
+                "sent": example["sent"],
+                "segments": segments(text, spans),
+            }
+        return {
+            "model": stored["model"],
+            "reports": len({n for answers in stored["read"].values() for n in answers}),
+            "quotes": stored.get("quotes", 0),
+            "rejected": stored.get("rejected", 0),
+            "example": example,
+        }
+
     @api.get("/complaints")
     def matching_complaints(
         group: Groups,

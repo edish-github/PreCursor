@@ -1,6 +1,6 @@
 import { Link } from "wouter";
 import { type Segment, useApi, url } from "../api";
-import { Count, car, count, month, plural } from "../text";
+import { count } from "../text";
 import { Bar, Marked, Problem, Waiting, useTitle } from "../ui";
 
 type Share = { hits: number; total: number; share: number | null };
@@ -8,37 +8,28 @@ type Rate = { value: number | null; low: number | null; high: number | null };
 type Method = { precision: Rate; recall: Rate };
 type Labels = { labelled_by: string; labelled: number; unsure: number; methods: Record<string, Method> };
 type Trust = {
-  example: { key: string; sent: string } | null;
   read: Record<string, number>;
   outcomes: Record<string, number>;
-  quotes: { accepted: number; rejected: Record<string, number> };
-  agreement: Share;
   filter_miss_rate: Share;
   first_reader_miss_rate: Share;
   labels: Labels | null;
-  attack_test: { passed?: number; total?: number } | null;
-  models: { model: string; requests: number }[];
 };
-type Complaint = {
-  odino: string;
-  make: string;
-  family: string;
-  model_year: number;
-  visible_from: string;
-  segments: Segment[];
-  marks: { kind: string; quote: string; mechanism_id: string }[];
+type Reading = {
+  reports: number;
+  quotes: number;
+  rejected: number;
+  example: { odino: string; sent: string; segments: Segment[] } | null;
 };
 
 export function Reader() {
   useTitle("How the AI reads");
-  const trust = useApi<Trust>(url("/trust", { mechanism: "key-contact-shutoff" }));
-  const key = trust.data?.example?.key;
-  const complaint = useApi<Complaint>(key ? url(`/complaints/${key}`) : null);
+  const reading = useApi<Reading>(url("/word-tests/reader"));
+  const jeep = useApi<{ items: unknown[] }>(url("/signals", { mechanism: "key-contact-shutoff", limit: 1 }));
+  const counted = Boolean(jeep.data?.items.length);
+  const trust = useApi<Trust>(counted ? url("/trust", { mechanism: "key-contact-shutoff" }) : null);
+  const r = reading.data;
   const t = trust.data;
-  const c = complaint.data;
-  const rejected = t ? Object.values(t.quotes.rejected).reduce((a, b) => a + b, 0) : 0;
-  const wanted = c?.marks.map((m, i) => ({ ...m, i })).filter((m) => m.kind === "MECHANISM" || m.kind === "CONDITION") ?? [];
-  const keep = new Set(wanted.map((m) => m.i));
+  const n = (value: number) => value.toLocaleString("en-US");
 
   return (
     <div className="page">
@@ -47,19 +38,19 @@ export function Reader() {
         <h1 className="mid enter" style={{ padding: "16px 0 12px", maxWidth: 820 }}>
           The AI reads and quotes. It never counts, and it isn't told which car it is.
         </h1>
-        {trust.error ? (
-          <Problem error={trust.error} retry={trust.retry} />
-        ) : !t ? (
+        {reading.error ? (
+          <Problem error={reading.error} retry={reading.retry} />
+        ) : !r || !(jeep.data || jeep.error) || (counted && !t && !trust.error) ? (
           <Waiting>Fetching a report</Waiting>
         ) : (
           <>
-            {c && t.example ? (
+            {r.example ? (
               <div className="proofs enter" style={{ marginTop: 24 }}>
                 <section className="card">
                   <h2 className="fine soft" style={{ fontFamily: "var(--sans)", fontWeight: 400 }}>
                     What the AI was given
                   </h2>
-                  <p className="owners" style={{ marginTop: 14 }}>{t.example.sent}</p>
+                  <p className="owners" style={{ marginTop: 14 }}>{r.example.sent}</p>
                   <p className="soft fine">Make, model, year, dates and contact details are taken out first. An odd nickname can slip through.</p>
                 </section>
                 <section className="dark">
@@ -67,11 +58,9 @@ export function Reader() {
                     What it quoted, found again in the owner's own text
                   </h2>
                   <p className="owners soft reading" style={{ marginTop: 14 }}>
-                    <Marked segments={c.segments.map((s) => ({ ...s, marks: s.marks.filter((m) => keep.has(m)) }))} />
+                    <Marked segments={r.example.segments} />
                   </p>
-                  <p className="soft fine">
-                    {car(c.make, c.family)} {c.model_year}, {month(c.visible_from)}. NHTSA complaint {c.odino}
-                  </p>
+                  <p className="soft fine">NHTSA complaint {r.example.odino}</p>
                 </section>
               </div>
             ) : null}
@@ -79,43 +68,49 @@ export function Reader() {
               <dt>One question</dt>
               <dd>
                 <p>
-                  Did touching or moving the key switch the car off? The AI answers yes, no or unclear, and must copy the words
-                  that show it.
+                  Does the owner report this problem, as something that happened to their car? The AI answers yes, no or unclear,
+                  and must copy the words that show it.
                 </p>
               </dd>
               <dt>Every quote is checked</dt>
               <dd>
                 <p>
-                  Ordinary code looks for the quote in the owner's text, letter for letter. {t.quotes.accepted.toLocaleString("en-US")}{" "}
-                  were found. {Count(rejected)} {plural(rejected, "was", "were")} not, and {plural(rejected, "was", "were")} thrown away.
+                  The AI has read {n(r.reports)} reports behind the problems we watch. Ordinary code looks for each quote in the
+                  owner's text, letter for letter. {n(r.quotes)} were found. {n(r.rejected)} were missing or matched more than one
+                  place, and were thrown away.
                 </p>
               </dd>
-              <dt>Two readers must agree</dt>
+              <dt>It speaks second</dt>
               <dd>
                 <p>
-                  A second AI model reads every yes without seeing the first answer. A third settles any disagreement. Of{" "}
-                  {(t.read.screen ?? 0).toLocaleString("en-US")} complaints read, {(t.outcomes.COUNTED ?? 0).toLocaleString("en-US")} were counted.
+                  On a case, its view of a report appears only after you have given yours. It never changes a count, and where you
+                  differ is listed for you to look at.
                 </p>
               </dd>
-              <dt>What it misses</dt>
-              <dd>
-                <p>{missed(t)}</p>
-              </dd>
-              {t.labels ? (
+              {t ? (
                 <>
-                  <dt>How often it's right</dt>
+                  <dt>Two readers must agree</dt>
                   <dd>
-                    <p>{accuracy(t.labels)}</p>
+                    <p>
+                      Where the AI's answers are counted, as in the Jeep case, a second model reads every yes without seeing the
+                      first answer. A third settles any disagreement. Of {n(t.read.screen ?? 0)} complaints read,{" "}
+                      {n(t.outcomes.COUNTED ?? 0)} were counted.
+                    </p>
                   </dd>
+                  <dt>What it misses</dt>
+                  <dd>
+                    <p>{missed(t)}</p>
+                  </dd>
+                  {t.labels ? (
+                    <>
+                      <dt>How often it's right</dt>
+                      <dd>
+                        <p>{accuracy(t.labels)}</p>
+                      </dd>
+                    </>
+                  ) : null}
                 </>
               ) : null}
-              <dt>Every car is treated alike</dt>
-              <dd>
-                <p>
-                  The same question, models and rules for all cars, with cars mixed in each request. The AI can't favour one,
-                  because it isn't told which it is reading.
-                </p>
-              </dd>
               <dt>Where AI isn't used</dt>
               <dd>
                 <p>
@@ -125,9 +120,15 @@ export function Reader() {
               </dd>
             </dl>
             <p className="tools">
-              <Link href="/proof/replay" className="btn">
-                Replay the Jeep case
-              </Link>
+              {t ? (
+                <Link href="/proof/replay" className="btn">
+                  Replay the Jeep case
+                </Link>
+              ) : (
+                <Link href="/proof" className="btn">
+                  Back to the proof
+                </Link>
+              )}
             </p>
           </>
         )}

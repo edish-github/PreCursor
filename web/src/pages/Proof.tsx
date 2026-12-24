@@ -40,6 +40,7 @@ export function Proof() {
   const same = ahead?.read_by_hand.filter((r) => r.same === "yes").length ?? 0;
   const run = bench?.cases.filter((c) => c.status === "RUN") ?? [];
   const hits = (way: Way) => run.filter((c) => c[way].result === "HIT").length;
+  const others = (way: Way) => run.reduce((sum, c) => sum + c.other_models_flagged[way], 0);
 
   return (
     <div className="page">
@@ -129,31 +130,25 @@ export function Proof() {
             ) : null}
 
             <section className="card">
-              <h2 className="sub">An AI read twenty-year-old reports</h2>
+              <h2 className="sub">The AI has to show its evidence</h2>
               <p className="soft">
-                In 2004, a knee against the key could switch off a Jeep. The AI read each report without being told the make of
-                car. It had to quote the owner's own words, and code checked every quote. It never writes a number.
+                It reads a report without being told the car, and must copy the owner's own words. Code checks every quote. It
+                never writes a number.
               </p>
-              {signals.data?.items.length ? (
-                <p style={{ marginTop: 20, display: "flex", flexWrap: "wrap", gap: "8px 24px" }}>
-                  <Link href="/proof/replay">Replay it month by month</Link>
-                  <Link href="/proof/reader">See one report being read</Link>
-                </p>
-              ) : (
-                <p className="soft" style={{ marginTop: 20 }}>
-                  A second AI is still checking its answers. The results will be here when it finishes.
-                </p>
-              )}
+              <p style={{ marginTop: 20, display: "flex", flexWrap: "wrap", gap: "8px 24px" }}>
+                <Link href="/proof/reader">See one report being read</Link>
+                {signals.data?.items.length ? <Link href="/proof/replay">Replay a Jeep case from 2004</Link> : null}
+              </p>
             </section>
 
             {bench ? (
               <section className="card">
                 <h2 className="sub">Twelve past investigations, drawn by lot</h2>
                 <p className="soft">
-                  We fixed the rules before drawing them, and every result is listed, including the misses.{" "}
+                  We fixed the rules first, and list every result, including the misses.{" "}
                   {run.length
-                    ? `In ${count(hits("ai"))} of the ${count(run.length)} read so far, the car stood out before the investigation opened. Counting NHTSA's component codes, with no AI, did so in ${count(hits("codes"))}.`
-                    : "The AI is still reading these, so there are no results to show yet."}
+                    ? `With an AI reading, the car stood out before the investigation opened in ${count(hits("ai"))} of the ${count(run.length)} read so far. NHTSA's own part codes did so in ${count(hits("codes"))}. But the codes also pointed at ${count(others("codes"))} other models, and the AI at ${count(others("ai"))}.`
+                    : "The AI hasn't finished reading these, so there are no results to show yet."}
                 </p>
                 <p style={{ marginTop: 20 }}>
                   <button type="button" className="link" onClick={() => setSheet("bench")}>
@@ -196,7 +191,7 @@ export function Proof() {
         <Sheet title="Twelve past investigations" onClose={() => setSheet(null)}>
           <p className="soft">
             NHTSA opened each of these. Using only complaints that were public before that month, would the same car have
-            stood out?
+            stood out? The AI isn't told the car, but it may have met some of these problems in its training.
           </p>
           <ul className="rows">
             {bench.cases.map((c) => (

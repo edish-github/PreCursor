@@ -307,3 +307,27 @@ def test_a_question_built_from_a_pattern_says_what_does_not_count() -> None:
     assert "Seat belt will not latch or releases." in prompt
     assert "Only a recall notice" in prompt
     assert "{" not in prompt
+
+
+def test_the_reading_example_marks_the_quote_in_the_owners_words(
+    released: Config,  # noqa: F811
+) -> None:
+    # The start of a real report, NHTSA complaint 11644167. The counts beside it are stand-ins.
+    text = (
+        "The contact owns a 2022 Hyundai Palisade. The contact stated that the driver's side and "
+        "passenger’s side front seat belts unlatched unintendedly."
+    )
+    quote = "unlatched unintendedly"
+    example = {"odino": "11644167", "sent": text, "text": text, "quote": quote}
+    stored = {"model": "stand-in", "read": {}, "quotes": 0, "rejected": 0, "example": example}
+    path = search_folder(released) / OPINIONS
+    before = path.read_bytes()
+    path.write_bytes(lzma.compress(json.dumps(stored).encode()))
+    try:
+        fresh = TestClient(create_app(released.data / "release" / "results.sqlite"))
+        found = fresh.get("/api/v1/word-tests/reader").json()["example"]
+    finally:
+        path.write_bytes(before)
+    assert "".join(s["text"] for s in found["segments"]) == text
+    assert [s["text"] for s in found["segments"] if s["marks"]] == [quote]
+    assert set(found) == {"odino", "sent", "segments"}

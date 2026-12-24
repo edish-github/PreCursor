@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "wouter";
+import { Link, Redirect } from "wouter";
 import { type Rise, useApi, url } from "../api";
 import { Landscape, tall } from "../Landscape";
 import { Count, car, count, month, plural, years } from "../text";
@@ -43,8 +43,22 @@ const before = (value: string) => {
 /** Owners' capitals from 2004 are hard to read at this size. The words are unchanged. */
 const sentence = (text: string) => (text === text.toUpperCase() ? text.charAt(0) + text.slice(1).toLowerCase() : text);
 
+/** The Jeep case is published only once every report has been read. Until then there is nothing to replay. */
 export function Replay() {
   useTitle("Replay");
+  const listed = useApi<{ items: unknown[] }>(url("/signals", { mechanism: "key-contact-shutoff", limit: 1 }));
+  if (listed.data) return listed.data.items.length ? <Months /> : <Redirect to="/proof" replace />;
+  return (
+    <div className="page">
+      <Bar />
+      <main id="main" className="body">
+        {listed.error ? <Problem error={listed.error} retry={listed.retry} /> : <Waiting>Going back to 2004</Waiting>}
+      </main>
+    </div>
+  );
+}
+
+function Months() {
   const signal = useApi<Signal>(url(`/signals/${JEEP}`));
   const timeline = useApi<Timeline>(url(`/signals/${JEEP}/timeline`));
   const read = useApi<{ items: Read[] }>(url(`/signals/${JEEP}/reports`, { limit: 100 }));

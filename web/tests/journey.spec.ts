@@ -223,6 +223,12 @@ test("a screen that breaks says so instead of going blank", async ({ page }) => 
 });
 
 test("the replay names a car only once it stands out", async ({ page }) => {
+  const listed = await (await page.request.get("/api/v1/signals?mechanism=key-contact-shutoff&limit=1")).json();
+  if (!listed.items.length) {
+    await page.goto("/proof/replay");
+    await expect(page).toHaveURL(/\/proof$/);
+    return;
+  }
   await page.goto("/proof/replay");
   const month = page.getByRole("slider", { name: "Month" });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("October 2004.");

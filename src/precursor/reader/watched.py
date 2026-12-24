@@ -14,10 +14,11 @@ from pathlib import Path
 from typing import Any
 
 from precursor.config import Config
-from precursor.corpus import by_key, connect
+from precursor.corpus import by_key, connect, default_masker, mask
 from precursor.masking import redact
 from precursor.reader.client import ModelClient
 from precursor.reader.run import load_readings, read
+from precursor.reader.screen import Reading
 from precursor.release.watchlist import Pattern, load_watchlist
 from precursor.signatures import Question
 from precursor.words import OPINIONS, Window, as_query, of_vehicle
@@ -25,6 +26,7 @@ from precursor.words import OPINIONS, Window, as_query, of_vehicle
 STAGE = "opinion"
 CARS = 3  # for each problem, the ones that stand out most
 MOST_REPORTS = 150
+EXAMPLE = "seatbelt-fails"  # the problem the site explains the reading with, as in its worked case
 
 
 def question(pattern: Pattern) -> Question:
@@ -66,12 +68,46 @@ def read_watched(
 
 def pack_opinions(config: Config, folder: Path) -> int:
     """What the site shows: the verdict and the owner's words for each complaint read."""
-    packed = {}
-    for pattern in load_watchlist().patterns:
-        found = load_readings(config, question(pattern), STAGE).values()
-        packed[pattern.id] = {
-            r.incident_key: [r.verdict, redact(r.failure.quote) if r.failure else ""] for r in found
-        }
-    about = {"model": config.reader.watched.model, "read": {k: v for k, v in packed.items() if v}}
+    answers = {
+        p.id: list(load_readings(config, question(p), STAGE).values())
+        for p in load_watchlist().patterns
+    }
+    every = [r for readings in answers.values() for r in readings]
+    about = {
+        "model": config.reader.watched.model,
+        "read": {
+            name: {
+                r.incident_key: [r.verdict, redact(r.failure.quote) if r.failure else ""]
+                for r in readings
+            }
+            for name, readings in answers.items()
+            if readings
+        },
+        "quotes": sum(bool(r.failure) + bool(r.condition) for r in every),
+        "rejected": sum(not c.startswith("verdict:") for r in every for c in r.rejected),
+        "example": _example(config, answers[EXAMPLE]),
+    }
     (folder / OPINIONS).write_bytes(lzma.compress(json.dumps(about, sort_keys=True).encode()))
-    return sum(len(v) for v in packed.values())
+    return len(every)
+
+
+def _example(config: Config, readings: list[Reading]) -> dict[str, Any] | None:
+    """One report as the AI was sent it: the shortest that names its vehicle and was a yes."""
+    quotes = {r.incident_key: r.failure.quote for r in readings if r.verdict == "yes" and r.failure}
+    masker = default_masker()
+    with connect(config) as con:
+        found = [(c, mask(masker, c).text) for c in by_key(con, sorted(quotes))]
+    named = [
+        (len(c.text), c.incident_key, c, sent)
+        for c, sent in found
+        if "[YEAR] [MAKE] [MODEL]" in sent and quotes[c.incident_key] in c.text
+    ]
+    if not named:
+        return None
+    _, key, complaint, sent = min(named, key=lambda n: n[:2])
+    return {
+        "odino": key,
+        "sent": redact(sent),
+        "text": redact(complaint.text),
+        "quote": redact(quotes[key]),
+    }

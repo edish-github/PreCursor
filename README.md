@@ -26,7 +26,7 @@ The case file can be shared as a link, a PDF or a spreadsheet. The link holds th
 
 **Proof** shows how often the method is wrong, next to a case that ended in a recall. Owners of 2021 to 2023 Hyundai Palisades wrote that seat belts came undone while driving. With words fixed before they were first run, the car stands out from January 2024. NHTSA opened an investigation that August, and the recall followed in September 2025. We chose the case knowing how it ended, so it tests the method and is not a discovery. The recall names the front seats and the second-row window seats. Seven owners report the same failure in the third row.
 
-A second case, read by AI, is replayed month by month. In November 2004 a Jeep Grand Cherokee owner told NHTSA that a knee touching the ignition shut the vehicle off while driving. NHTSA opened an investigation in June 2014, and the recall followed that July. The replay uses only what was public in each month.
+We also drew twelve past NHTSA investigations by lot, with [rules committed before the draw](benchmark/protocol.md), and asked whether the same car would have stood out before each one opened. Daily limits have let the AI finish the first six. With the AI reading, the car stood out in time in three of them. NHTSA's component codes also managed three, and so did a plain word search. The difference is what else they pointed at: 74 other models for the codes, 54 for the words and three for the AI. Six cases are a rough picture, not a rate, and the AI may have met some of them in its training.
 
 ## How it works
 
