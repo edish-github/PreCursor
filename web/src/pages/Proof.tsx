@@ -14,12 +14,11 @@ type LookAhead = {
   most_reported: Tally;
   read_by_hand: { pattern: string; make: string; family: string; record: string; same: string; why: string }[];
 };
-type Bench = {
-  cases: {
-    action_number: string; title: string; opened: string; vehicles: string[]; model_years: [number, number];
-    status: string; result?: string; months_ahead?: number | null; first?: string; other_models?: number;
-  }[];
-};
+type Way = "ai" | "codes" | "words";
+type Outcome = { result: "HIT" | "WEAK" | "MISS"; months_ahead: number | null };
+type Drawn = { action_number: string; title: string; opened: string; vehicles: string[] };
+type Run = Drawn & { status: "RUN"; other_models_flagged: Record<Way, number> } & Record<Way, Outcome>;
+type Bench = { cases: (Run | (Drawn & { status: "NOT_RUN" }))[] };
 type About = { built_at: string; code: string; snapshots: Record<string, { url: string; observed_at: string; sha256: string }> };
 
 export function Proof() {
@@ -38,7 +37,8 @@ export function Proof() {
   const about = useApi<About>(url("/about")).data;
   const placebo = watch?.placebo;
   const same = ahead?.read_by_hand.filter((r) => r.same === "yes").length ?? 0;
-  const run = bench?.cases.filter((c) => c.status !== "NOT_RUN") ?? [];
+  const run = bench?.cases.filter((c) => c.status === "RUN") ?? [];
+  const hits = (way: Way) => run.filter((c) => c[way].result === "HIT").length;
 
   return (
     <div className="page">
@@ -144,7 +144,9 @@ export function Proof() {
                 <h2 className="sub">Twelve past investigations, drawn by lot</h2>
                 <p className="soft">
                   We fixed the rules before drawing them, and every result is listed, including the misses.{" "}
-                  {run.length ? "" : "The AI is still reading these, so there are no results to show yet."}
+                  {run.length
+                    ? `In ${count(hits("ai"))} of the ${count(run.length)} read so far, the car stood out before the investigation opened. Counting NHTSA's component codes, with no AI, did so in ${count(hits("codes"))}.`
+                    : "The AI is still reading these, so there are no results to show yet."}
                 </p>
                 <p style={{ marginTop: 20 }}>
                   <button type="button" className="link" onClick={() => setSheet("bench")}>
@@ -265,8 +267,13 @@ const FILES: Record<string, string> = {
 
 function outcome(c: Bench["cases"][number]) {
   if (c.status === "NOT_RUN") return "Not read yet.";
-  if (c.result === "HIT") {
-    return `Stood out ${c.months_ahead ? `${count(c.months_ahead)} ${plural(c.months_ahead, "month")} before` : "before"} it opened.`;
-  }
-  return c.result === "WEAK" ? "Unusual on its own, but not among all cars." : "Missed. It didn't stand out.";
+  const early = ({ result, months_ahead: n }: Outcome) =>
+    result === "HIT" && n !== null ? `${count(n)} ${plural(n, "month")} before it opened` : null;
+  const [ai, codes] = [early(c.ai), early(c.codes)];
+  const others = c.other_models_flagged;
+  return [
+    ai ? `Stood out ${ai}.` : c.ai.result === "WEAK" ? "Unusual on its own, but not among all cars." : "Missed. It didn't stand out.",
+    codes ? `By component codes alone, ${codes}.` : "Component codes alone missed it.",
+    `Other models that stood out: ${count(others.ai)} by reading, ${count(others.codes)} by codes.`,
+  ].join(" ");
 }
