@@ -1,15 +1,14 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { type Recount, useApi } from "../api";
-import { type Case, openCase, recountUrl, remove, restore, useCases } from "../cases";
+import { type Case, openExample, recountUrl, remove, restore, useCases } from "../cases";
 import { EXAMPLES } from "../example";
 import { capital, car, count, years } from "../text";
-import { Arrow, Bar, Spark, useTitle } from "../ui";
+import { Bar, Spark, useTitle } from "../ui";
 
 export function CasesPage() {
   const cases = useCases();
   const [gone, setGone] = useState<Case | null>(null);
-  const [, go] = useLocation();
   useTitle("Cases");
   const sorted = cases.toSorted((a, b) => b.changed - a.changed);
   const unopened = EXAMPLES.filter(({ file }) => !cases.some((c) => c.example && c.make === file.make && c.family === file.family));
@@ -69,23 +68,36 @@ export function CasesPage() {
         {unopened.length ? (
           <section style={{ marginTop: 32 }}>
             <h2 className="sub">{unopened.length > 1 ? "Two finished examples" : "A finished example"}</h2>
-            <ul className="card rows" style={{ marginTop: 16, padding: "4px clamp(20px, 3vw, 40px)" }}>
-              {unopened.map(({ file, about }) => (
-                <li key={file.family}>
-                  <button type="button" className="pick" onClick={() => go(`/case/${openCase(file, file).id}/read`)}>
-                    <span className="strong">
-                      {car(file.make, file.family)} {years(file.first, file.last)}
-                    </span>
-                    <Arrow />
-                    <span className="soft fine">{about}</span>
-                  </button>
-                </li>
+            <ul className="proofs" style={{ marginTop: 16 }}>
+              {unopened.map((example, i) => (
+                <Example key={example.file.family} {...example} dark={i === 0} />
               ))}
             </ul>
           </section>
         ) : null}
       </main>
     </div>
+  );
+}
+
+function Example({ file, about, quote, dark }: (typeof EXAMPLES)[number] & { dark: boolean }) {
+  const [, go] = useLocation();
+  const now = useApi<Recount>(recountUrl(file)).data;
+  return (
+    <li className={`example ${dark ? "dark" : "card"}`}>
+      <button type="button" onClick={() => go(`/case/${openExample(file).id}/read`)}>
+        <span className="owners">“{quote}”</span>
+        <span className="foot">
+          <span>
+            <span className="strong">
+              {car(file.make, file.family)} {years(file.first, file.last)}
+            </span>
+            <span className="soft fine">{about}</span>
+          </span>
+          <Spark line={now?.status === "TESTED" ? now.line : []} />
+        </span>
+      </button>
+    </li>
   );
 }
 

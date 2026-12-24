@@ -2,6 +2,7 @@ import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } 
 import { Link } from "wouter";
 import { type Opinions, type Recount, useApi, url } from "../api";
 import { change, opinionsUrl, where } from "../cases";
+import { EXAMPLES } from "../example";
 import { capital, car, count, month, plural, sentences, snippet, years } from "../text";
 import { Quote } from "../ui";
 import { type StepProps, tally } from "./Case";
@@ -11,7 +12,11 @@ const NHTSA = "https://www.nhtsa.gov/complaints?nhtsaId=";
 
 export function Read({ c, counted, reports }: StepProps) {
   const texts = useMemo(() => reports.map((r) => sentences(r.segments, c.groups)), [reports, c.groups]);
-  const [at, setAt] = useState(() => Math.max(0, reports.findIndex((r) => !c.marks[r.odino])));
+  const [at, setAt] = useState(() => {
+    const unread = reports.findIndex((r) => !c.marks[r.odino]);
+    const opens = c.example && EXAMPLES.find((e) => e.file.family === c.family)?.opens;
+    return Math.max(0, unread < 0 ? reports.findIndex((r) => r.odino === opens) : unread);
+  });
   const report = reports[at];
   const list = useRef<HTMLUListElement>(null);
   const page = useRef<HTMLDivElement>(null);

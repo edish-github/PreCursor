@@ -1,7 +1,8 @@
 import { type FormEvent, useMemo, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { type Search, type Watchlist, useApi, url } from "../api";
-import { openCase, searchUrl } from "../cases";
+import { openCase, openExample, searchUrl } from "../cases";
+import { EXAMPLES } from "../example";
 import { type Hill, Landscape, tall } from "../Landscape";
 import { Count, about, car, count, looking, month, plural, years } from "../text";
 import { Arrow, Bar, Problem, Sheet, WORD, useTitle } from "../ui";
@@ -191,6 +192,7 @@ function Result({ found, rising, lead, named, picked, read, list }: {
 
 function Question({ ask }: { ask: (q: string, g?: string[][]) => void }) {
   const [draft, setDraft] = useState("");
+  const [, go] = useLocation();
   const watch = useApi<Watchlist>(url("/watchlist", { limit: 1 })).data;
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -200,6 +202,9 @@ function Question({ ask }: { ask: (q: string, g?: string[][]) => void }) {
     <>
       <div className="question enter">
         <h1 className="big">What are drivers reporting?</h1>
+        <p className="lede soft">
+          Describe a problem. We compare every car, and show you whose owners report it far more than others do.
+        </p>
         <form className="search" role="search" onSubmit={submit}>
           <input
             aria-label="Describe a problem in your own words"
@@ -216,7 +221,12 @@ function Question({ ask }: { ask: (q: string, g?: string[][]) => void }) {
         </form>
         {watch ? (
           <div className="watched enter">
-            <p className="soft fine">Or open a problem we already watch</p>
+            <p className="soft fine">
+              Or open a problem we already watch, or{" "}
+              <button type="button" className="link" onClick={() => go(`/case/${openExample(EXAMPLES[0]!.file).id}/read`)}>
+                go through a finished case
+              </button>
+            </p>
             <div className="pills">
               {watch.patterns.map((p) => (
                 <button key={p.id} type="button" className="pill" onClick={() => ask(p.title, p.groups)}>

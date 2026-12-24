@@ -92,6 +92,8 @@ export function openCase(start: Start, more: Partial<CaseFile> = {}): Case {
   return known ?? newCase(start, more);
 }
 
+export const openExample = (file: CaseFile) => openCase(file, file);
+
 export function newCase(start: Start, more: Partial<CaseFile> = {}): Case {
   const made: Case = {
     marks: {},

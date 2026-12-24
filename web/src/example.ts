@@ -137,7 +137,18 @@ export const BELTS: CaseFile = {
   example: true,
 };
 
+/** Each opens on the report it quotes. */
 export const EXAMPLES = [
-  { file: BELTS, about: "Seat belts come undone. Recalled, but owners report it in a row the recall leaves out." },
-  { file: HEADLIGHTS, about: "Headlights go out at night. Recalled in Canada. We found no US recall." },
+  {
+    file: BELTS,
+    about: "Recalled, but owners report it in a row the recall leaves out.",
+    opens: "11634742",
+    quote: "My grandson was sitting in his booster seat when the seatbelt unlatched! It was a frightening ordeal!",
+  },
+  {
+    file: HEADLIGHTS,
+    about: "Recalled in Canada. We found no US recall.",
+    opens: "11621992",
+    quote: "When the head lights go off I can not see and no one can see me. There is no warning when this happens.",
+  },
 ];

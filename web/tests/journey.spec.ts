@@ -71,6 +71,22 @@ test("the numbers in a shared file come from the server, not from the link", asy
   await expect(page.locator('a[href^="javascript"]')).toHaveCount(0);
 });
 
+test("each finished example opens on the report it quotes, word for word", async ({ page }) => {
+  for (const name of ["Hyundai Palisade", "Kia Sorento"]) {
+    await page.goto("/cases");
+    const card = page.getByRole("button", { name: new RegExp(name) });
+    const quote = (await card.locator(".owners").textContent())!.replace(/^“|”$/g, "");
+    await card.click();
+    await expect(page.getByRole("group", { name: "The owner's words" })).toContainText(quote);
+  }
+});
+
+test("the home page leads to a finished case", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "go through a finished case" }).click();
+  await expect(page.getByText("NHTSA complaint 11634742")).toBeVisible();
+});
+
 test("the worked example recounts and says where it came from", async ({ page }) => {
   await example(page);
   await step(page, "Compare");
@@ -93,7 +109,7 @@ test("the case that ended in a recall still counts the way we describe it", asyn
   await page.getByRole("button", { name: "Go through it" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("An average car would have six reports. This one has 117.");
   await step(page, "Read");
-  await expect(page.getByText("1 of 129")).toBeVisible();
+  await expect(page.getByText("31 of 129")).toBeVisible();
   // Every report is marked, and the ones the note names are among those that fit.
   await step(page, "Doubt");
   await expect(page.getByText("117 fit. Twelve set aside.")).toBeVisible();
@@ -102,8 +118,9 @@ test("the case that ended in a recall still counts the way we describe it", asyn
 test("the AI's reading waits for the person's, and never changes the count", async ({ page }) => {
   await page.goto("/cases");
   await page.getByText("Hyundai Palisade").first().click();
-  await expect(page.getByText("1 of 129")).toBeVisible();
-  await page.keyboard.press("ArrowDown");
+  await expect(page.getByText("31 of 129")).toBeVisible();
+  for (let back = 31; back > 2; back--) await page.keyboard.press("ArrowUp");
+  await expect(page.getByText("2 of 129", { exact: true })).toBeVisible();
   await expect(page.getByText("A second AI read this differently.")).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("button", { name: "Same problem" })).toBeVisible();
