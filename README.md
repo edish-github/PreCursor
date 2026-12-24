@@ -21,6 +21,15 @@ app <- API <- results.sqlite <- dossiers <- links between failures <- statistics
 3. **Statistics.** Each vehicle is compared with others of the same model year in the same month. A vehicle is flagged only if it still stands out after correcting for every vehicle tested.
 4. **Dossier.** Fixed sentences filled from stored records. Each one links to the complaints, test or recall behind it, and evidence against the signal is listed next to the evidence for it.
 
+## Two tools that need no AI
+
+- **Word test.** Type any failure, such as "headlights go out at night". The site runs the same statistical test on every complaint made public since January 2023 and shows which vehicles stand out, since when, and the complaints behind it. It takes about a tenth of a second.
+- **Watchlist.** 27 failure patterns, fixed before the first run and tested together on the same complaints. Each vehicle is shown with NHTSA recalls and investigations that use the same words.
+
+Both count words, not confirmed reports, and both say so. As a check, 20 words that describe no failure ("Tuesday", "neighbor") go through the same test. One vehicle was flagged for one of them.
+
+We also froze the watchlist at December 2024 and followed it for two years. Of 83 flagged pairs with no earlier official action, 12 were followed by a recall or investigation using the same words: 14%, against 5% for similar vehicles. Two cautions belong with that number. Picking vehicles by raw complaint count did as well (10 of 83). Read one by one, only 3 of the 12 are clearly about the same fault. The method and its limits were [written down first](docs/lookahead-protocol.md).
+
 ## How AI is used, and where it is not
 
 | The AI does | The AI never does |
