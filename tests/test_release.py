@@ -8,6 +8,7 @@ produces mean nothing outside these tests.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections.abc import Iterator
 from dataclasses import replace
@@ -25,7 +26,7 @@ from precursor.bench import _compare, _months_ahead
 from precursor.chains import explained_links, for_vehicle, load_join, reported_links, reports_both
 from precursor.config import Config
 from precursor.context import PublicEvent, compare_with_peers, known_events, measure_publicity
-from precursor.corpus import by_key, connect, default_masker, mask, matching, scope_params
+from precursor.corpus import STUDY, by_key, connect, default_masker, mask, matching, scope_params
 from precursor.dossier import SignalFacts, statements
 from precursor.filings import load_filing
 from precursor.ledger.build import build_ledger
@@ -39,6 +40,7 @@ from precursor.release.build import build_release
 from precursor.release.trust import exact_interval
 from precursor.signatures import load_mechanisms
 from precursor.stats.panel import Cohort
+from precursor.stats.placebo import placebo_words
 from precursor.stats.recheck import recheck
 from precursor.stats.run import run_stats, stats_path
 from precursor.verify import content_digest
@@ -541,6 +543,22 @@ def test_the_trust_page_has_its_numbers(api: TestClient) -> None:
     years = {y["year"]: y for y in trust["selected_by_year"]}  # type: ignore[attr-defined]
     assert years[2006]["complaints"] == 5
     assert years[2006]["selected"] == 4  # 10169851 never mentions a key or ignition
+
+
+def test_placebo_words_go_through_the_same_test(released: Config, api: TestClient) -> None:
+    placebo = get(api, f"/signals/{JEEP}/tests")["calibration"]["placebo"]  # type: ignore[index]
+    assert [w["word"] for w in placebo["words"]] == placebo_words()
+    counts = {w["word"]: w["complaints"] for w in placebo["words"]}
+    params = scope_params(MECHANISM)
+    with connect(released) as con:
+        (texts,) = con.execute(
+            f"SELECT list(DISTINCT incident_key || ' ' || text) FROM incident"
+            f" JOIN narrative USING (incident_key) WHERE {STUDY}", params,
+        ).fetchone()  # type: ignore[misc]  # fmt: skip
+    for word in ("WIFE", "FRIDAY", "SON"):
+        hits = {t.split()[0] for t in texts if re.search(rf"\b{word}S?\b", t.upper())}
+        assert counts[word] == len(hits)
+    assert placebo["flagged"] == sum(len(w["flagged"]) for w in placebo["words"])
 
 
 def test_intervals_match_published_values() -> None:

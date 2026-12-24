@@ -21,6 +21,7 @@ from precursor.recognition import for_cohort, load_matches
 from precursor.signatures import Mechanism
 from precursor.stats.calibrate import calibrate
 from precursor.stats.panel import Evidence, Panel, build_panel, evaluate, first_true
+from precursor.stats.placebo import run_placebos
 
 SCHEMA = """
 CREATE TABLE hypothesis(
@@ -84,6 +85,11 @@ def run_stats(
             counted = set(counted_incidents(decisions))
             sources.insert(0, ("MECHANISM", mechanism.id, counted))
         recalls = load_matches(con, mechanism.id)
+        placebo = (
+            None
+            if mechanism.is_benchmark
+            else run_placebos(con, mechanism, panel, config.statistics)
+        )
 
     def test(source: tuple[str, str, set[str]]) -> tuple[list[Any], list[Any]]:
         evidence = evaluate(panel, panel.count(source[2]), config.statistics)
@@ -104,7 +110,7 @@ def run_stats(
         kind, _, keys = sources[0]
         luck = calibrate(
             panel, panel.count(keys), config.statistics, runs=CALIBRATION_RUNS, seed=config.seed
-        )
+        ) | {"placebo": placebo}
         out.execute("INSERT INTO calibration VALUES (?, ?)", [kind, json.dumps(luck)])
         return {
             "calibration": luck,
