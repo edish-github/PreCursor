@@ -1,0 +1,19 @@
+# Complaints that visitors can test their own words on. Fixed in advance, like every other scope.
+version: 1
+windows:
+  now:
+    title: Recent complaints
+    visible_from: 2023-01-01
+    visible_to: 2026-12-21
+    model_years: [2015, 2027]
+    texts: true     # full text is packed with the site
+    note: Every complaint made public since January 2023 about model years 2015 to 2027.
+  past:
+    title: Before GM's 2014 recall
+    visible_from: 2003-01-01
+    visible_to: 2014-02-09
+    model_years: [2003, 2011]
+    texts: false    # left out to stay inside the free hosting limit; each result links to NHTSA
+    note: >-
+      Complaints made public before GM's ignition-switch recall. Anyone choosing words now knows how
+      this ended, so a flag here is a retrospective test, not an early warning.
