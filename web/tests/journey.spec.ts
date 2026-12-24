@@ -232,3 +232,86 @@ test("without WebGL the cars are still listed", async ({ page }) => {
   await page.getByRole("button", { name: /Acura RDX 2015/ }).click();
   await expect(page.getByText(/of 27/)).toBeVisible();
 });
+
+/** Opens a case for another car at one step, without searching for it first. */
+async function caseOf(page: Page, step: string, change: object) {
+  await example(page);
+  await page.evaluate((change) => {
+    const [c] = JSON.parse(localStorage.getItem("precursor.cases.1")!);
+    const fresh = { ...c, marks: {}, notes: {}, kept: [], finding: null, decision: null, example: false, ...change };
+    localStorage.setItem("precursor.cases.1", JSON.stringify([fresh]));
+  }, change);
+  await page.goto(page.url().replace("/read", `/${step}`));
+}
+
+test("a recall that shares only everyday words is mentioned, not denied", async ({ page }) => {
+  const groups = [["engine"], ["seized", "knocking", "bearing", "bearings", "rod"]];
+  await caseOf(page, "doubt", { make: "KAWASAKI", family: "NINJA ZX-6R", first: 2024, last: 2026, groups });
+  await expect(page.getByText("No US recall is a close match")).toBeVisible();
+  await page.getByRole("button", { name: "Show others for this car" }).click();
+  await expect(page.getByText("Recall 25V376000")).toBeVisible();
+});
+
+test("two tabs on one case don't answer each other", async ({ page }) => {
+  await example(page);
+  const second = await page.context().newPage();
+  await second.goto(page.url().replace("/read", "/doubt"));
+  await expect(second.getByRole("heading", { level: 1 })).toBeVisible();
+  const events = await page.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        let n = 0;
+        addEventListener("storage", () => n++);
+        setTimeout(() => done(n), 800);
+      }),
+  );
+  expect(events).toBeLessThan(5);
+  // Each tab's edits survive the other's.
+  await second.getByLabel("Your note").fill("Written in the second tab");
+  await page.keyboard.press("x");
+  await expect(page.getByText(/Set aside\./)).toBeVisible();
+  await second.reload();
+  await expect(second.getByLabel("Your note")).toHaveValue("Written in the second tab");
+});
+
+test("a changed link can't pass as our example", async ({ page }) => {
+  await example(page);
+  await page.goto(page.url().replace("/read", "/file"));
+  await expect(page.getByText("prepared by the Precursor team")).toBeVisible();
+  const [real, forged] = await page.evaluate(async () => {
+    const pack = async (file: unknown) => {
+      const stream = new Blob([JSON.stringify(file)]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+      const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+      return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join("")).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+    };
+    const file = JSON.parse(localStorage.getItem("precursor.cases.1")!)[0];
+    return [await pack(file), await pack({ ...file, finding: "Changed by someone else", example: true })];
+  });
+  await page.goto(`/file#${real}`);
+  await expect(page.getByText("prepared by the Precursor team")).toBeVisible();
+  // Opening a second link in the same tab shows the second file.
+  await page.goto(`/file#${forged}`);
+  await expect(page.getByRole("heading", { name: "Changed by someone else" })).toBeVisible();
+  await expect(page.getByText("prepared by the Precursor team")).toHaveCount(0);
+  await page.getByRole("button", { name: "Check it yourself" }).click();
+  await expect(page.getByText("1 of 39")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Same problem" })).toBeVisible();
+});
+
+test("going back in time works when the first report is recent", async ({ page }) => {
+  const groups = [["screen", "display"], ["blank", "black", "dark"]];
+  await caseOf(page, "compare", { family: "EV9", first: 2026, last: 2026, groups });
+  await page.getByRole("button", { name: "Go back in time" }).click();
+  await expect(page.getByRole("slider", { name: "Month" })).toBeVisible();
+});
+
+test("model years without a report say so, and a decision doesn't carry over", async ({ page }) => {
+  await example(page);
+  await step(page, "Compare");
+  await page.getByRole("button", { name: /^Model years/ }).click();
+  await page.getByRole("button", { name: /^2023/ }).first().click();
+  await step(page, "Read");
+  await expect(page.getByRole("heading", { name: "No reports to read." })).toBeVisible();
+  await page.goto(page.url().replace("/read", "/file"));
+  await expect(page.getByText("No decision recorded yet.")).toBeVisible();
+});

@@ -4,7 +4,7 @@ import { type Recount, type Watchlist, useApi, url } from "../api";
 import { openCase, recountUrl } from "../cases";
 import { BELTS } from "../example";
 import { Count, capital, car, count, day, month, plural } from "../text";
-import { Arrow, Bar, Problem, Sheet, useTitle } from "../ui";
+import { Arrow, Bar, Problem, Sheet, useTitle, WORD } from "../ui";
 
 type Tally = { flagged: number; flagged_followed: number };
 type LookAhead = {
@@ -92,7 +92,8 @@ export function Proof() {
                   style={{ margin: "24px 0 0", width: "100%" }}
                   onSubmit={(event: FormEvent) => {
                     event.preventDefault();
-                    if (word.trim().length > 1) go(`/?${new URLSearchParams({ q: word.trim(), g: word.trim().toLowerCase().split(/\W+/)[0]! })}`);
+                    const first = word.toLowerCase().split(/[^\p{L}\p{N}_]+/u).find((w) => WORD.test(w));
+                    if (first) go(`/?${new URLSearchParams({ q: word.trim(), g: first })}`);
                   }}
                 >
                   <input

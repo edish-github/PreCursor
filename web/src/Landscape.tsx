@@ -158,8 +158,8 @@ export function Landscape({ window: period = "now", view, rise, hills = NONE, pi
 
   const labels = useMemo(() => {
     if (!land || !shape || !size.w) return [];
-    return place(land, shape, target.view, hills, size, front);
-  }, [land, shape, target.view, hills, size, front]);
+    return place(land, shape, target.view, hills, size, front, picked);
+  }, [land, shape, target.view, hills, size, front, picked]);
 
   return (
     <div className="ground">
@@ -191,10 +191,14 @@ export function Landscape({ window: period = "now", view, rise, hills = NONE, pi
 }
 
 /** Names above their hills, nudged up where two would overlap. */
-function place(land: Land, shape: Relief, view: View, hills: Hill[], size: { w: number; h: number }, front: number) {
+function place(land: Land, shape: Relief, view: View, hills: Hill[], size: { w: number; h: number }, front: number, picked?: string) {
   const most = size.w < 700 ? 3 : 9;
   const taken: { x: number; y: number; half: number }[] = [];
-  return hills.filter((h) => h.name).slice(0, most).flatMap((hill) => { // prettier-ignore
+  const named = hills.filter((h) => h.name);
+  // The car someone asked about keeps its name, however many stand out more.
+  const asked = named.findIndex((h) => h.id === picked);
+  if (asked >= most) named.unshift(...named.splice(asked, 1));
+  return named.slice(0, most).flatMap((hill) => {
     const x = middle(land, hill.place);
     const top = heightAt(shape.all, land.months, x, front - 0.01);
     const [cx, cy] = project(view, x, 0.99, top, size.w, size.h);

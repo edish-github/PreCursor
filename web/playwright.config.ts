@@ -8,6 +8,7 @@ export default defineConfig({
   timeout: 30_000,
   reporter: "line",
   use: {
+    actionTimeout: 8000,
     baseURL: "http://127.0.0.1:8031",
     channel: "chrome",
     launchOptions: { args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] },

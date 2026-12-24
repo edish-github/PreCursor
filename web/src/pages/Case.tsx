@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { type Opinions, type Recount, type Report, type Tested, allReports, useApi } from "../api";
 import {
-  type Case, STEPS, type Step, aside, change, recountUrl, remember, reportsUrl, useCase, where,
+  type Case, STEPS, type Step, aside, change, recountUrl, remember, reportsUrl, useCase, useStored, where,
 } from "../cases"; // prettier-ignore
 import { capital, car, years } from "../text";
 import { Bar, Mark, Problem, Waiting, useTitle } from "../ui";
@@ -71,12 +71,15 @@ function Steps({ c, step }: { c: Case; step: Step }) {
   const answer = useApi<Recount>(recountUrl(c));
   const recount = useLatest(answer.data);
   const { reports, failed, again } = useReports(c);
+  const stored = useStored();
   const name = `${car(c.make, c.family)} ${years(c.first, c.last)}`;
   useTitle(`${capital(step)}: ${name}`);
 
   useEffect(() => {
     if (c.step !== step) change(c.id, { step });
-  }, [c.id, c.step, step]);
+    // Only when this tab moves. Two tabs on different steps would otherwise answer each other forever.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [c.id, step]);
   useEffect(() => {
     if (answer.data?.status === "TESTED") {
       remember(c.id, { line: answer.data.line, seen: answer.data.reports + answer.data.removed });
@@ -106,10 +109,10 @@ function Steps({ c, step }: { c: Case; step: Step }) {
             </Link>
           ))}
         </nav>
-        <p className="end">{c.example ? "Worked example" : "Saved"}</p>
+        <p className="end">{!stored ? "Not saved" : c.example ? "Worked example" : "Saved"}</p>
       </header>
       <main id="main" className="body incase">
-        {props ? (
+        {props && !answer.error ? (
           <Now key={step} {...props} />
         ) : answer.error || failed ? (
           <Problem

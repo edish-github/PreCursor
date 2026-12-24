@@ -4,7 +4,7 @@ import { type Search, useApi } from "../api";
 import { type Choice, change, searchUrl } from "../cases";
 import { Landscape } from "../Landscape";
 import { about, car, count, plural, today } from "../text";
-import type { StepProps } from "./Case";
+import { type StepProps, tally } from "./Case";
 import { openQuestions, subject } from "./Doubt";
 
 export const CHOICES: Record<Choice, { name: string; means: string; done: string }> = {
@@ -13,7 +13,8 @@ export const CHOICES: Record<Choice, { name: string; means: string; done: string
   aside: { name: "Set it aside", means: "Explained, or not a safety problem", done: "Set aside" },
 };
 
-export const defaultFinding = (c: StepProps["c"]) => `Owners of the ${subject(c)} report: ${c.text.toLowerCase()}.`;
+export const defaultFinding = (c: StepProps["c"], counted: number) =>
+  `${counted ? "Owners of" : "No reports counted for"} the ${subject(c)}${counted ? " report" : ""}: ${c.text.toLowerCase()}.`;
 
 export function Decide({ c, counted, reports }: StepProps) {
   const [, go] = useLocation();
@@ -25,6 +26,7 @@ export function Decide({ c, counted, reports }: StepProps) {
         .map((v) => ({ id: `${v.make}|${v.family}`, name: v.make === c.make && v.family === c.family ? car(v.make, v.family) : "", place: v.place })) ?? [],
     [search, c.make, c.family],
   );
+  const { out } = tally(c, reports);
   const open = openQuestions({ c, reports });
   const choice = c.decision?.choice;
   const why = c.decision?.why ?? "";
@@ -44,7 +46,7 @@ export function Decide({ c, counted, reports }: StepProps) {
           aria-label="What owners report, in one sentence"
           rows={4}
           maxLength={300}
-          value={c.finding || defaultFinding(c)}
+          value={c.finding ?? defaultFinding(c, reports.length - out)}
           onChange={(event) => change(c.id, { finding: event.target.value })}
         />
         <p className="soft" style={{ marginTop: 20, maxWidth: 420 }}>
@@ -59,7 +61,7 @@ export function Decide({ c, counted, reports }: StepProps) {
         onSubmit={(event) => {
           event.preventDefault();
           if (!ready) return;
-          change(c.id, { decision: { ...c.decision!, why: why.trim(), on: today() }, finding: c.finding || defaultFinding(c) });
+          change(c.id, { decision: { ...c.decision!, why: why.trim(), on: today() } });
           go(`/case/${c.id}/file`);
         }}
       >

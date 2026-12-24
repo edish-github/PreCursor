@@ -35,7 +35,7 @@ export function Compare({ c, counted, recount, reports }: StepProps) {
       <section className="card compare enter">
         {counted ? (
           <>
-            <h1 className="mid">{headline(counted, at, back === null ? "" : month(until))}</h1>
+            <h1 className="mid">{headline(counted, at, back === null ? "" : month(until), recount.removed)}</h1>
             <p className="soft fine" style={{ marginTop: 12 }}>
               {aboutState(counted, at, recount)}
               {unread && back === null ? ` You haven't read ${count(unread)} of these yet.` : ""}
@@ -87,7 +87,7 @@ export function Compare({ c, counted, recount, reports }: StepProps) {
           {added ? `Remove ${car(added.make, added.family)}` : "Add a car to compare"}
         </button>
         {counted && back === null ? (
-          <button type="button" className="btn white" onClick={() => setBack(Math.max(0, start(counted.line) + 2))}>
+          <button type="button" className="btn white" onClick={() => setBack(Math.min(last, Math.max(0, start(counted.line) + 2)))}>
             Go back in time
           </button>
         ) : null}
@@ -114,10 +114,10 @@ type Counted = NonNullable<StepProps["counted"]>;
 
 const start = (line: number[]) => line.findIndex((n) => n > 0);
 
-export function headline(v: Counted, at = v.line.length - 1, by = "") {
+export function headline(v: Counted, at = v.line.length - 1, by = "", removed = 0) {
   const reports = v.line[at]!;
   const usual = Math.round(v.usual[at]!);
-  if (!reports) return by ? `By ${by}, no one had reported it.` : "No reports are left.";
+  if (!reports) return by ? `By ${by}, no one had reported it.` : removed ? "No reports are left." : "No owner has reported this.";
   if (reports < 3) return "Too early to say.";
   if (by) {
     return `By ${by}, ${count(reports)} ${plural(reports, "owner")} had reported it. ${usual ? Count(usual) : "Less than one"} would be usual.`;
@@ -154,7 +154,12 @@ function Years({ c, choices, onClose }: { c: Case; choices: Span[]; onClose: () 
               className="pick"
               aria-pressed={s.first_year === c.first && s.last_year === c.last}
               onClick={() => {
-                change(c.id, { first: s.first_year, last: s.last_year });
+                // A decision was about the years it was made for, so it has to be recorded again.
+                change(c.id, (now) => ({
+                  first: s.first_year,
+                  last: s.last_year,
+                  decision: now.decision && { ...now.decision, on: "" },
+                }));
                 onClose();
               }}
             >

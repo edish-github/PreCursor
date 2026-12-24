@@ -78,7 +78,11 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = box.current!;
+    const opener = document.activeElement;
     if (!dialog.open) dialog.showModal();
+    return () => {
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+    };
   }, []);
   return (
     <dialog
@@ -129,3 +133,6 @@ export function Spark({ line }: { line: number[] }) {
     </svg>
   );
 }
+
+/** A word the search accepts, in any alphabet. */
+export const WORD = /^[\p{L}\p{N}_]{2,40}$/u;

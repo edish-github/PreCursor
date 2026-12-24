@@ -4,7 +4,7 @@ import { type Search, type Watchlist, useApi, url } from "../api";
 import { openCase, searchUrl } from "../cases";
 import { type Hill, Landscape, tall } from "../Landscape";
 import { Count, about, car, count, looking, month, plural, years } from "../text";
-import { Arrow, Bar, Problem, Sheet, useTitle } from "../ui";
+import { Arrow, Bar, Problem, Sheet, WORD, useTitle } from "../ui";
 
 type Named = { make: string; family: string | null };
 type Words = { groups: string[][]; left_out: string[]; named: Named | null };
@@ -147,6 +147,7 @@ function Result({ found, rising, lead, named, picked, read, list }: {
 }) {
   const name = lead ? car(lead.make, lead.family) : "";
   const n = found.flagged;
+  const closest = found.vehicles[0]!;
   const missing = named && !rising.some((v) => v.make === named.make && (!named.family || v.family === named.family));
   return (
     <>
@@ -165,12 +166,13 @@ function Result({ found, rising, lead, named, picked, read, list }: {
       ) : lead ? (
         <Say title="Nothing stands out.">
           {found.matched.toLocaleString("en-US")} complaints use these words, but no car has clearly more than its share. The{" "}
-          {name} comes closest, with {count(lead.reports)}.
+          {car(closest.make, closest.family)} comes closest, with {count(closest.reports)}.
+          {lead === closest ? "" : ` The ${name} has ${count(lead.reports)}.`}
         </Say>
       ) : (
         <Say title="Too early to say.">
-          {found.matched === 1 ? "One complaint uses" : `${Count(found.matched)} complaints use`} these words, and no car
-          has three of them. We wait for three before we compare.
+          {found.matched === 1 ? "One complaint uses" : `${Count(found.matched)} complaints use`} these words. No car
+          we can compare has three of them, and we wait for three.
         </Say>
       )}
       {lead ? (
@@ -268,7 +270,7 @@ function ChangeWords({ groups, leftOut, onClose, onUse }: {
     event.preventDefault();
     const box = event.currentTarget.elements.namedItem("word") as HTMLInputElement;
     const word = box.value.trim().toLowerCase();
-    if (/^\w{2,40}$/.test(word) && !draft[i]!.includes(word) && draft[i]!.length < 10) edit(i, [...draft[i]!, word]);
+    if (WORD.test(word) && !draft[i]!.includes(word) && draft[i]!.length < 10) edit(i, [...draft[i]!, word]);
     box.value = "";
   };
   return (

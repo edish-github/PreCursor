@@ -37,7 +37,7 @@ export const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? o
 /** "about three", for an average that is rarely a whole number. */
 export const about = (n: number) => (n < 0.75 ? "less than one" : `about ${count(Math.round(n))}`);
 
-const WORDS = new Set(["KIA", "RAM", "FIT", "RIO", "ION", "BOX", "NEW", "VAN", "MAX", "ACE"]);
+const WORDS = new Set(["KIA", "RAM", "FIT", "RIO", "ION", "BOX", "NEW", "VAN", "MAX", "ACE", "FE"]);
 const part = (w: string) => {
   if (/^\d+[A-Z]{2,}$/.test(w)) return w.replace(/[A-Z]+/, (s) => s[0] + s.slice(1).toLowerCase());
   const short = w.length < 4 && !WORDS.has(w);

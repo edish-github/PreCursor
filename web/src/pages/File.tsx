@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { type Opinions, type Recount, type Report, type Search, useApi, url } from "../api";
 import {
-  type Case, type CaseFile, aside, fromLink, openCase, opinionsUrl, recountUrl, searchUrl, toLink, where,
+  type Case, type CaseFile, aside, fromLink, newCase, openCase, opinionsUrl, recountUrl, searchUrl, toLink, where,
 } from "../cases"; // prettier-ignore
 import { Landscape } from "../Landscape";
 import { Count, about, car, count, month, plain, plural, sentences, snippet, years } from "../text";
@@ -40,7 +40,10 @@ export function SharedFile() {
   const [file, setFile] = useState<CaseFile | null>();
   const [, go] = useLocation();
   useEffect(() => {
-    void fromLink(location.hash).then(setFile);
+    const open = () => void fromLink(location.hash).then(setFile);
+    open();
+    addEventListener("hashchange", open);
+    return () => removeEventListener("hashchange", open);
   }, []);
   if (file === undefined) return <Waiting>Opening the file</Waiting>;
   if (!file) {
@@ -58,13 +61,15 @@ export function SharedFile() {
   }
   const asCase: Case = { ...file, id: "", step: "read", changed: 0, others: [], line: [], seen: 0 };
   return (
-    <Sheet c={asCase} shared>
+    <Sheet key={JSON.stringify(file)} c={asCase} shared>
       <button
         type="button"
         className="btn"
         onClick={() => {
-          const { make, family, first, last, text, groups } = file;
-          go(`/case/${openCase({ make, family, first, last, text, groups }, file).id}/read`);
+          // The sender's reading and decision are theirs. Only the question and the records carry over.
+          const { make, family, first, last, text, groups, kept } = file;
+          const start = { make, family, first, last, text, groups };
+          go(`/case/${(file.example ? openCase(start, file) : newCase(start, { kept })).id}/read`);
         }}
       >
         Check it yourself
@@ -135,7 +140,7 @@ function Sheet({ c, shared = false, children }: { c: Case; shared?: boolean; chi
               <Landscape view="cover" rise={search?.rise} hills={hills} picked={c.make + c.family} animate={false} />
             </div>
             <div className="inside">
-              <h1 className="mid">{c.finding || defaultFinding(c)}</h1>
+              <h1 className="mid">{c.finding?.trim() || defaultFinding(c, reports.length - tally(c, reports).out)}</h1>
               <p className="soft" style={{ marginTop: 12 }}>
                 {c.decision?.on ? `${CHOICES[c.decision.choice].done}, ${c.decision.on}.` : "No decision recorded yet."}
                 {c.example ? " A worked example, prepared by the Precursor team with AI help." : ""}
@@ -157,7 +162,8 @@ function Sheet({ c, shared = false, children }: { c: Case; shared?: boolean; chi
 function Parts({ c, reports, v }: { c: Case; reports: Report[]; v: Extract<Recount, { status: "TESTED" }> | null }) {
   const out = new Set(aside(c));
   const kept = reports.filter((r) => !out.has(r.odino));
-  const { fit, unread } = tally(c, reports);
+  const { out: gone, unread } = tally(c, reports);
+  const seen = reports.length - unread;
   const [all, setAll] = useState(false);
   const readings = compareReadings(c, reports, useApi<Opinions>(opinionsUrl(c)).data);
   // The three that say it most fully in one sentence of ordinary length.
@@ -177,6 +183,7 @@ function Parts({ c, reports, v }: { c: Case; reports: Report[]; v: Extract<Recou
     <dl className="parts">
       <dt>What owners say</dt>
       <dd>
+        {told.length ? null : <p>No reports are counted.</p>}
         {told.map((r) => (
           <div key={r.odino} className="each">
             <p className="owners">“{snippet(sentences(r.segments, c.groups), 260)}”</p>
@@ -228,19 +235,19 @@ function Parts({ c, reports, v }: { c: Case; reports: Report[]; v: Extract<Recou
       <dd>
         <p>
           Whether a defect exists. Reports were found by matching words
-          {fit ? `, and ${unread ? count(fit) : "all of them"} ${unread && fit === 1 ? "was" : "were"} read${c.example ? "" : " by a person"}` : ""}.{" "}
+          {seen ? `, and ${unread ? count(seen) : "all of them"} ${unread && seen === 1 ? "was" : "were"} read${c.example ? "" : " by a person"}` : ""}.{" "}
           {open.join(" ")}
         </p>
       </dd>
       <dt>Every report</dt>
       <dd>
         <p>
-          {Count(kept.length)} counted{out.size ? `, ${count(out.size)} set aside` : ""}.{" "}
+          {Count(kept.length)} counted{gone ? `, ${count(gone)} set aside` : ""}.{" "}
           {readings.both ? `${c.example ? "A second AI" : "An AI"} read ${count(readings.both)} of them too and agreed on ${count(readings.both - readings.differ.length - readings.unsure)}. ` : ""}
           <button type="button" className="link no-print" onClick={() => setAll(!all)}>
             {all ? "Hide them" : "Show them"}
           </button>{" "}
-          <a className="no-print" href={url("/word-tests/case", { ...where(c), without: aside(c) })} target="_blank" rel="noreferrer">
+          <a className="no-print" href={url("/word-tests/case", { ...where(c), without: aside(c).join(",") || null })} target="_blank" rel="noreferrer">
             See the numbers
           </a>
         </p>

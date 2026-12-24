@@ -72,6 +72,7 @@ export type OfficialRecord = {
   affected: number | null;
   url: string | null;
   relevant: boolean;
+  matched_groups: number[];
   segments: Segment[];
 };
 

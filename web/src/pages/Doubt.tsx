@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { type OfficialRecord, type Opinions, type Segment, useApi, url } from "../api";
 import { type Case, type Kept, QUESTIONS, type Question, change, opinionsUrl, where } from "../cases";
@@ -19,6 +19,13 @@ const ASKED: Record<Question, string> = {
 export function Doubt(props: StepProps) {
   const { c, counted } = props;
   const [open, setOpen] = useState<Question>("known");
+  const card = useRef<HTMLElement>(null);
+  const first = useRef(true);
+  useEffect(() => {
+    // The button that opened the card is gone, so the keyboard moves into the card.
+    if (!first.current) card.current?.focus({ preventScroll: true });
+    first.current = false;
+  }, [open]);
   const alike = useApi<Alike>(url("/word-tests/alike", where(c)));
   const records = useApi<Records>(url("/word-tests/records", where(c)));
   const { fit, out, unread } = tally(c, props.reports);
@@ -53,7 +60,7 @@ export function Doubt(props: StepProps) {
       <div className="doubts">
         {QUESTIONS.map((q) =>
           q === open ? (
-            <section key={q} className="doubt dark open" aria-label={ASKED[q]}>
+            <section key={q} className="doubt dark open" aria-label={ASKED[q]} tabIndex={-1} ref={card}>
               <h2 className="sub" style={{ fontSize: "clamp(26px, 2.6vw, 34px)" }}>
                 {ASKED[q]}
               </h2>
@@ -291,6 +298,7 @@ function Known({ c, records }: { c: Case; records: ReturnType<typeof useApi<Reco
   const found = records.data;
   const listed = found?.items.filter((r) => all || r.relevant) ?? [];
   const recalled = found?.items.some((r) => r.relevant && r.source === "RECALL");
+  const loose = found?.items.filter((r) => !r.relevant && r.source === "RECALL" && r.matched_groups.length) ?? [];
   const kept = (name: string) => c.kept.some((k) => k.from === name);
   const outside = c.kept.filter((k) => !found?.items.some((r) => nameOf(r) === k.from));
   const keep = (item: Kept) =>
@@ -381,10 +389,12 @@ function Known({ c, records }: { c: Case; records: ReturnType<typeof useApi<Reco
             <li className="record">
               <span className="soft day">{about_ ? month(about_.snapshots.rcl_post_2010!.observed_at) : ""}</span>
               <span>
-                <span className="strong">No US recall found</span>
+                <span className="strong">{loose.length ? "No US recall is a close match" : "No US recall found"}</span>
                 <br />
                 <span className="soft">
-                  None in NHTSA's recall file uses your words
+                  {loose.length
+                    ? `${Count(loose.length)} for this car and these years ${plural(loose.length, "shares", "share")} only everyday words with you, such as “${c.groups[loose[0]!.matched_groups[0]!]![0]}”. Show the others below and read ${plural(loose.length, "it", "them")}`
+                    : "None for this car and these years uses your words"}
                   {about_ ? `, as of ${day(about_.snapshots.rcl_post_2010!.observed_at.slice(0, 10))}` : ""}.
                 </span>
               </span>
@@ -413,6 +423,7 @@ function Attach({ onAdd, onCancel }: { onAdd: (item: Kept) => void; onCancel: ()
     const data = new FormData(event.currentTarget);
     const text = (name: string) => String(data.get(name) ?? "").trim();
     if (!text("from") || !text("what")) return setWrong("Say where it is from and what it says.");
+    if (text("day") && !/^\d{4}-(0[1-9]|1[0-2])$/.test(text("day"))) return setWrong("Write the month like this: 2023-08.");
     if (text("url") && !text("url").startsWith("https://")) return setWrong("The link must start with https://.");
     onAdd({ from: text("from"), day: text("day"), what: text("what"), url: text("url"), quote: "" });
   };
@@ -421,7 +432,7 @@ function Attach({ onAdd, onCancel }: { onAdd: (item: Kept) => void; onCancel: ()
       <p className="soft">A recall in another country, a news report or a forum thread. It goes into the case file.</p>
       <div className="pair">
         <input name="from" className="field" aria-label="Where it is from" placeholder="Where it is from, such as Transport Canada" autoFocus />
-        <input name="day" className="field" type="month" aria-label="Month it became public" />
+        <input name="day" className="field" type="month" aria-label="Month it became public" placeholder="2023-08" />
       </div>
       <input name="what" className="field" aria-label="What it says" placeholder="What it says" />
       <input name="url" className="field" type="url" aria-label="Link" placeholder="Link, starting with https://" />

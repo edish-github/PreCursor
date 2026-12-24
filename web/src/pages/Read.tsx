@@ -1,8 +1,8 @@
 import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { type Opinions, useApi } from "../api";
-import { change, opinionsUrl } from "../cases";
-import { capital, car, count, month, plural, sentences, snippet } from "../text";
+import { type Opinions, type Recount, useApi, url } from "../api";
+import { change, opinionsUrl, where } from "../cases";
+import { capital, car, count, month, plural, sentences, snippet, years } from "../text";
 import { Quote } from "../ui";
 import { type StepProps, tally } from "./Case";
 
@@ -16,10 +16,20 @@ export function Read({ c, counted, reports }: StepProps) {
   const list = useRef<HTMLUListElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const drag = useRef<number | null>(null);
+  const pressed = useRef(false);
   const { out, unread } = tally(c, reports);
   const mark = report && c.marks[report.odino];
+  // What it said before anything was set aside, so "no longer" is only said when it did.
+  const before = useApi<Recount>(counted?.state === "FLAGGED" ? null : url("/word-tests/case", where(c))).data;
   // Shown only once the person has decided, so it can't lead them.
   const opinion = useApi<Opinions>(opinionsUrl(c)).data?.items[report?.odino ?? ""];
+
+  // The button just pressed gives way to others. Keep the keyboard where it was.
+  const acts = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (pressed.current && document.activeElement === document.body) acts.current?.querySelector<HTMLElement>(".btn")?.focus();
+    pressed.current = false;
+  }, [mark]);
 
   const move = useCallback((to: number) => setAt(Math.max(0, Math.min(reports.length - 1, to))), [reports.length]);
   const judge = useCallback(
@@ -48,6 +58,11 @@ export function Read({ c, counted, reports }: StepProps) {
       };
       const act = does[event.key];
       if (!act) return;
+      const moves = event.key.startsWith("Arrow");
+      // Holding a key must not sort a pile of reports, and arrows scroll a long one being read.
+      if (event.repeat && !moves) return;
+      const text = page.current;
+      if (moves && text && text.contains(document.activeElement) && text.scrollHeight > text.clientHeight) return;
       event.preventDefault();
       act();
     };
@@ -60,7 +75,19 @@ export function Read({ c, counted, reports }: StepProps) {
     page.current?.scrollTo(0, 0);
   }, [at]);
 
-  if (!report) return null;
+  if (!report) {
+    return (
+      <div className="notice enter">
+        <h1 className="mid">No reports to read.</h1>
+        <p className="soft">
+          No owner of a {years(c.first, c.last)} {car(c.make, c.family)} used these words. Try other model years.
+        </p>
+        <Link href={`/case/${c.id}/compare`} className="btn">
+          Choose model years
+        </Link>
+      </div>
+    );
+  }
   const release = (event: PointerEvent) => {
     const moved = drag.current === null ? 0 : event.clientX - drag.current;
     drag.current = null;
@@ -68,7 +95,12 @@ export function Read({ c, counted, reports }: StepProps) {
     judge(moved > 0 ? "same" : "other");
   };
   const remain = reports.length - out;
-  const stands = counted?.state === "FLAGGED" ? "the car still stands out" : "the car no longer stands out";
+  const stands =
+    counted?.state === "FLAGGED"
+      ? ", and the car still stands out"
+      : before?.status === "TESTED" && before.state === "FLAGGED"
+        ? ", and the car no longer stands out"
+        : "";
   const done = !unread;
   const lastOne = at === reports.length - 1;
 
@@ -114,11 +146,11 @@ export function Read({ c, counted, reports }: StepProps) {
           </p>
           {mark && opinion ? <p className="source second">{second(opinion, mark, c.example ? "A second AI" : "An AI")}</p> : null}
         </div>
-        <div className="judge">
+        <div className="judge" ref={acts} onClick={() => (pressed.current = true)}>
           {mark === "other" ? (
             <>
               <p aria-live="polite">
-                Set aside. {capital(count(remain))} {plural(remain, "report remains", "reports remain")}, and {stands}.{" "}
+                Set aside. {capital(count(remain))} {plural(remain, "report remains", "reports remain")}{stands}.{" "}
                 <button type="button" className="link" onClick={() => judge(null)}>
                   Undo
                 </button>
