@@ -116,3 +116,7 @@ pnpm -C web test            # needs a results file and Chrome
 ## Data
 
 Complaints, investigations, recalls and makers' notices come from the [NHTSA Office of Defects Investigation](https://www.nhtsa.gov/nhtsa-datasets-and-apis). This project is not affiliated with NHTSA.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The NHTSA records are public and are not covered by it.

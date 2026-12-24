@@ -20,7 +20,15 @@ from precursor.labels import folder, score, write_sheet
 from precursor.ledger.build import build_ledger
 from precursor.reader import watched
 from precursor.reader.attack import run_attacks
-from precursor.reader.run import Stage, client_for, fully_read, run_stage
+from precursor.reader.run import (
+    Stage,
+    candidates,
+    client_for,
+    fully_read,
+    load_readings,
+    run_stage,
+    unread,
+)
 from precursor.release.build import build_release, results_path
 from precursor.release.search import build_search, search_folder
 from precursor.release.watchlist import load_watchlist
@@ -159,14 +167,16 @@ def stats(mechanism_id: str) -> None:
 
 @app.command()
 def label_sheet(mechanism_id: str) -> None:
-    """Write 150 complaints for people to label. Refuses to replace a sheet already made."""
+    """Write 150 complaints to label by hand. Refuses to replace a sheet already made."""
     config = load_config()
     mechanism = load_mechanisms()[mechanism_id]
     if (folder(config, mechanism) / "sheet.csv").exists():
         typer.echo("A sheet already exists. Labels belong to that draw.", err=True)
         raise typer.Exit(1)
-    if not fully_read(config, mechanism):
-        typer.echo("Finish reading first, or the groups would be incomplete.", err=True)
+    # The groups come from the first reading alone, so labels can exist before the final answers do.
+    first = load_readings(config, mechanism, Stage.SCREEN)
+    if unread(first, candidates(config, mechanism)):
+        typer.echo("Finish the screen stage first, or the groups would be incomplete.", err=True)
         raise typer.Exit(1)
     typer.echo(str(write_sheet(config, mechanism)))
 

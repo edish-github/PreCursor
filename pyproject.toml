@@ -3,6 +3,8 @@ name = "precursor"
 version = "0.1.0"
 description = "Finds overlooked vehicle-safety failure mechanisms in public NHTSA data, with exact evidence."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
 # Only what the hosted API needs. The pipeline's heavier tools are in the group below.
 dependencies = ["fastapi>=0.115", "numpy>=2.1", "pydantic>=2.9", "pyyaml>=6.0"]
