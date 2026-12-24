@@ -1,0 +1,202 @@
+import { readFileSync } from "node:fs";
+import { type Page, expect, test } from "@playwright/test";
+
+const HEADLIGHTS = "/?q=headlights+go+out+at+night";
+
+async function example(page: Page) {
+  await page.goto("/cases");
+  await page.getByRole("button", { name: "Open a finished example" }).click();
+  await expect(page.getByRole("navigation", { name: "Steps of this case" })).toBeVisible();
+}
+const step = (page: Page, name: string) =>
+  page.getByRole("navigation", { name: "Steps of this case" }).getByRole("link", { name }).click(); // prettier-ignore
+
+test("a question leads to a decision and a file someone else can check", async ({ page, browser }) => {
+  await page.goto("/");
+  await page.getByRole("searchbox").or(page.getByLabel("Describe a problem in your own words")).first().fill("headlights go out at night");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Six cars stand out.");
+  await page.getByRole("button", { name: "Read the Kia Sorento reports" }).click();
+
+  await expect(page.getByText("1 of 39")).toBeVisible();
+  await page.getByRole("button", { name: "Something else" }).click();
+  await expect(page.getByText("Thirty-eight reports remain, and the car still stands out.")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Same problem" }).click();
+  await expect(page.getByText("2 of 39, thirty-eight left to read")).toBeVisible();
+
+  await step(page, "Compare");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("An average car would have three reports. This one has thirty-nine.");
+  await step(page, "Doubt");
+  await expect(page.getByText("No US recall found")).toBeVisible();
+  await page.getByRole("listitem").filter({ hasText: "Maker's notice SC330" }).getByRole("button", { name: "Keep" }).click();
+  await step(page, "Compare");
+  if (!test.info().project.name.includes("phone")) await expect(page.getByText("Maker's notice SC330, January 2025")).toBeVisible();
+
+  await step(page, "Decide");
+  await expect(page.getByText("Thirty-eight reports have not been read.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Record decision" })).toBeDisabled();
+  await page.getByRole("radio", { name: /Raise it/ }).check();
+  await page.getByLabel("Why").fill("Losing all light at speed is dangerous.");
+  await page.getByRole("button", { name: "Record decision" }).click();
+  await expect(page.getByText("Raised for a closer look")).toBeVisible();
+
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Copy link" }).click();
+  await expect(page.getByRole("button", { name: "Link copied" })).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  const stranger = await (await browser.newContext()).newPage();
+  await stranger.goto(link);
+  await expect(stranger.getByText("Losing all light at speed is dangerous.")).toBeVisible();
+  await expect(stranger.getByText(/Thirty-nine reports, where about three would be usual/)).toBeVisible();
+  await expect(stranger.getByText("Thirty-eight reports have not been read.")).toBeVisible();
+});
+
+test("the numbers in a shared file come from the server, not from the link", async ({ page }) => {
+  await page.goto("/file#not-a-real-link");
+  await expect(page.getByRole("heading", { name: "This link is incomplete." })).toBeVisible();
+  const forged = await page.evaluate(async () => {
+    const file = {
+      text: "x", groups: [["headlight"], ["night"]], make: "KIA", family: "SORENTO", first: 2016, last: 2018,
+      reports: 9000, kept: [{ from: "Fake", day: "", what: "click", url: "javascript:alert(1)", quote: "" }],
+    }; // prettier-ignore
+    const stream = new Blob([JSON.stringify(file)]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+    const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+    return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+  });
+  await page.goto("about:blank");
+  await page.goto(`/file#${forged}`);
+  await expect(page.getByText("Why it stands out")).toBeVisible();
+  await expect(page.getByText("9000")).toHaveCount(0);
+  await expect(page.locator('a[href^="javascript"]')).toHaveCount(0);
+});
+
+test("the worked example recounts and says where it came from", async ({ page }) => {
+  await example(page);
+  await step(page, "Compare");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("An average car would have three reports. This one has thirty-seven.");
+  await page.getByRole("button", { name: "Go back in time" }).click();
+  const month = page.getByRole("slider", { name: "Month" });
+  await month.fill("7");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("By August 2023");
+  await expect(page.getByText("It stands out from")).toHaveCount(0);
+  await month.fill("8");
+  await expect(page.getByText("It stands out from September 2023")).toBeVisible();
+});
+
+test("the reports download as a spreadsheet, with what the person decided", async ({ page, isMobile }) => {
+  test.skip(isMobile, "offered on wider screens");
+  await example(page);
+  await step(page, "Decide");
+  await page.getByRole("button", { name: "Record decision" }).click();
+  const waiting = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Reports as a spreadsheet" }).click();
+  const file = await waiting;
+  expect(file.suggestedFilename()).toBe("precursor-kia-sorento-2016-2018.csv");
+  const text = readFileSync(await file.path(), "utf8");
+  expect(text.match(/"set aside"/g)).toHaveLength(2);
+  expect(text.match(/"same"/g)).toHaveLength(37);
+});
+
+test("a record from somewhere else can be added in full view", async ({ page }) => {
+  await example(page);
+  await step(page, "Doubt");
+  await page.getByRole("button", { name: "Add a record from somewhere else" }).click();
+  await expect(page.getByRole("button", { name: "Add it" })).toBeInViewport();
+  await page.getByLabel("Where it is from").fill("Owner forum");
+  await page.getByLabel("What it says").fill("A thread about the same switch.");
+  await page.getByLabel("Link").fill("http://example.com");
+  await page.getByRole("button", { name: "Add it" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "https://" })).toBeVisible();
+  await page.getByLabel("Link").fill("");
+  await page.getByRole("button", { name: "Add it" }).click();
+  await expect(page.getByText("A thread about the same switch.")).toBeVisible();
+  await step(page, "Decide");
+  await page.getByRole("button", { name: "Record decision" }).click();
+  await expect(page.getByText("A thread about the same switch.")).toBeVisible();
+});
+
+test("the keyboard can sort reports", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones swipe instead");
+  await page.goto(HEADLIGHTS);
+  await page.getByRole("button", { name: "Read the Kia Sorento reports" }).click();
+  await expect(page.getByText("1 of 39")).toBeVisible();
+  await page.keyboard.press("s");
+  await expect(page.getByText(/^2 of 39/)).toBeVisible();
+  await page.keyboard.press("x");
+  await expect(page.getByText("Set aside. Thirty-eight reports remain")).toBeVisible();
+  await page.keyboard.press("z");
+  await expect(page.getByText("Set aside. Thirty-eight reports remain")).toHaveCount(0);
+});
+
+test("words can be changed, and the result follows", async ({ page }) => {
+  await page.goto(HEADLIGHTS);
+  await page.getByRole("button", { name: "Change words" }).click();
+  await page.getByRole("button", { name: "Remove dark" }).click();
+  await page.getByRole("button", { name: "Search again" }).click();
+  await expect(page).toHaveURL(/g=night(&|$)/);
+  await expect(page.getByText("Looking for headlight, out or off and night.")).toBeVisible();
+});
+
+test("naming a car opens that car and doesn't search for its name", async ({ page }) => {
+  await page.goto("/?q=kia+optima+headlights+go+out+at+night");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kia Optima, 2016 to 2018.");
+  await expect(page.getByText(/Looking for/)).not.toContainText("optima");
+});
+
+test("every way of finding nothing says what to do next", async ({ page }) => {
+  await page.goto("/?q=submarine+periscope");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("No one has written that.");
+  await page.goto("/?q=my+car");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("We need a word that says what went wrong.");
+  await page.goto("/case/nothere/read");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("This case isn't in this browser.");
+  await page.goto("/nowhere");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("There is nothing at this address.");
+});
+
+test("a failed request can be tried again", async ({ page }) => {
+  let broken = true;
+  await page.route("**/api/v1/word-tests?*", (route) => (broken ? route.abort() : route.continue()));
+  await page.goto(HEADLIGHTS);
+  await expect(page.getByRole("alert")).toContainText("We couldn't reach the server");
+  broken = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Six cars stand out.");
+});
+
+test("a screen that breaks says so instead of going blank", async ({ page }) => {
+  await page.route("**/api/v1/word-tests?*", (route) => route.fulfill({ json: { vehicles: 1 } }));
+  await page.goto(HEADLIGHTS);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Something went wrong on this page.");
+  await page.unroute("**/api/v1/word-tests?*");
+  await page.getByRole("button", { name: "Load the page again" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Six cars stand out.");
+});
+
+test("the replay names a car only once it stands out", async ({ page }) => {
+  await page.goto("/proof/replay");
+  const month = page.getByRole("slider", { name: "Month" });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("October 2004.");
+  await expect(page.getByText("No one has reported it yet")).toBeVisible();
+  await expect(page.locator(".hill")).toHaveCount(0);
+  const signal = await (await page.request.get("/api/v1/signals/key-contact-shutoff--jeep-grand-cherokee")).json();
+  const [year, number] = signal.corrected_month.split("-").map(Number);
+  await month.fill(String((year - 2003) * 12 + number - 2));
+  await expect(page.locator(".hill")).toHaveCount(0);
+  await month.fill(String((year - 2003) * 12 + number - 1));
+  await expect(page.locator(".hill")).toHaveText("Jeep Grand Cherokee");
+});
+
+test("without WebGL the cars are still listed", async ({ page }) => {
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: never[]) {
+      return kind === "webgl" ? null : get.call(this, kind as "2d", ...rest);
+    } as typeof get;
+  });
+  await page.goto(HEADLIGHTS);
+  await page.getByRole("button", { name: "List" }).click();
+  await page.getByRole("button", { name: /Acura RDX 2015/ }).click();
+  await expect(page.getByText(/of 27/)).toBeVisible();
+});
