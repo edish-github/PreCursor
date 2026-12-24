@@ -232,9 +232,9 @@ def test_a_sentence_without_evidence_is_refused() -> None:
     facts = SignalFacts(
         mechanism=MECHANISM, make="JEEP", family="COMMANDER", first_year=2006, last_year=2006,
         state="ABSTAINED", codes=(), alone=None, corrected=None, cohort_id="", complaints=0,
-        reports=0, reports_when_flagged=None, first_month=None, keys=(), links=(), baselines=(),
-        recall=None, known=(), decisions=(), details=(), peers=None, publicity=None,
-        widely_known=None,
+        reports=0, expected=1.0, reports_when_flagged=None, first_month=None, keys=(), links=(), baselines=(),
+        recall=None, known=(), decisions=(), details=(), citations=(),
+        peers=None, publicity=None, widely_known=None,
     )  # fmt: skip
     with pytest.raises(ValueError, match="no evidence"):
         statements(facts)
@@ -717,3 +717,23 @@ def test_the_look_ahead_odds_ratio_by_hand() -> None:
     assert found["odds_ratio"] == round(59 / 19, 2)
     assert found["similar_share"] == 0.15
     assert found["interval"][0] < found["odds_ratio"] < found["interval"][1]
+
+
+def test_a_complaint_shows_the_ones_it_names(api: TestClient) -> None:
+    """10116788 says "SAME AS 101001116 AND 10106060". The first number has a digit too many."""
+    names = get(api, "/complaints/10116788")["names"]
+    assert [(n["key"], n["visible_from"]) for n in names] == [("10106060", "2005-01-10")]  # type: ignore[attr-defined]
+
+
+def test_cohorts_compare_reports_with_the_average_rate(api: TestClient) -> None:
+    items = get(api, f"/signals/{JEEP}/cohorts")["items"]
+    assert items
+    for c in items:  # type: ignore[attr-defined]
+        assert 0 < c["expected"] <= c["complaints"]
+        assert c["ratio"] == pytest.approx(c["reports"] / c["expected"], abs=0.01)
+
+
+def test_the_taxonomy_is_public(api: TestClient) -> None:
+    found = get(api, "/taxonomy")
+    assert found["version"] == "1.1.0"
+    assert {"FUNCTION", "MODE", "CONDITION"} <= {str(i["axis"]) for i in found["items"]}  # type: ignore[attr-defined]

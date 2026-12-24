@@ -21,6 +21,14 @@ def router(store: Store) -> APIRouter:
     def mechanisms() -> dict[str, Any]:
         return {"items": store.rows("SELECT * FROM mechanism ORDER BY kind DESC, id")}
 
+    @api.get("/taxonomy")
+    def taxonomy() -> dict[str, Any]:
+        """The fixed categories a failure is described with."""
+        return {
+            "version": store.meta("taxonomy"),
+            "items": store.rows("SELECT * FROM taxonomy ORDER BY axis, node"),
+        }
+
     @api.get("/trust")
     def trust(mechanism: str) -> dict[str, Any]:
         rows = store.rows("SELECT key, value FROM trust WHERE mechanism_id = ?", mechanism)

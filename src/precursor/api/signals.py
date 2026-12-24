@@ -151,6 +151,20 @@ def router(store: Store) -> APIRouter:
             "rejected": [x for x in shown if x["status"] != "ACTIVE"],
         }  # fmt: skip
 
+    @api.get("/{signal_id}/cohorts")
+    def cohorts(signal_id: str) -> dict[str, Any]:
+        """Reports against what the average rate of comparable vehicles would give."""
+        find_signal(store, signal_id)
+        rows = store.rows(
+            "SELECT * FROM cohort WHERE signal_id = ? ORDER BY first_year, last_year", signal_id
+        )
+        return {
+            "items": [
+                r | {"ratio": round(r["reports"] / r["expected"], 2) if r["expected"] else None}
+                for r in rows
+            ]
+        }
+
     @api.get("/{signal_id}/tests")
     def tests(signal_id: str) -> dict[str, Any]:
         found = find_signal(store, signal_id)
