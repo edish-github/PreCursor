@@ -8,7 +8,8 @@ CREATE TABLE signal(
   cohort_id TEXT, first_year INTEGER, last_year INTEGER, alone_month TEXT, corrected_month TEXT,
   complaints INTEGER, reports INTEGER, reports_when_flagged INTEGER, peak_log10_e REAL,
   first_report TEXT, recalled_later TEXT, recalled_on TEXT, months_ahead INTEGER,
-  known_when_flagged TEXT, severity TEXT, position INTEGER, hypothesis TEXT) WITHOUT ROWID;
+  known_when_flagged TEXT, severity TEXT, position INTEGER, hypothesis TEXT,
+  publicity_share REAL) WITHOUT ROWID;
 CREATE TABLE cohort(
   signal_id TEXT, cohort_id TEXT, first_year INTEGER, last_year INTEGER, registered_month TEXT,
   alone_month TEXT, corrected_month TEXT, complaints INTEGER, reports INTEGER, peak_log10_e REAL);

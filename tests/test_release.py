@@ -23,6 +23,7 @@ from precursor.api.evidence import segments
 from precursor.bench import _compare, _months_ahead
 from precursor.chains import explained_links, load_join, reported_links, reports_both
 from precursor.config import Config
+from precursor.context import PublicEvent, compare_with_peers, known_events, measure_publicity
 from precursor.corpus import by_key, connect, default_masker, mask, matching, scope_params
 from precursor.dossier import SignalFacts, statements
 from precursor.ledger.build import build_ledger
@@ -35,6 +36,7 @@ from precursor.reader.run import Stage, _write, readings_path
 from precursor.release.build import build_release
 from precursor.release.trust import exact_interval
 from precursor.signatures import load_mechanisms
+from precursor.stats.panel import Cohort
 from precursor.stats.recheck import recheck
 from precursor.stats.run import run_stats, stats_path
 from precursor.verify import content_digest
@@ -198,7 +200,9 @@ def test_every_dossier_sentence_points_at_something_stored(api: TestClient, resu
     recalls = {k for (k,) in con.execute("SELECT number FROM document")}
     cohorts = {k for (k,) in con.execute("SELECT cohort_id FROM cohort")}
     labels = {k for (k,) in con.execute("SELECT label FROM baseline")}
-    known = {"complaint": complaints, "recall": recalls, "test": cohorts, "baseline": labels,
+    cases = {k for (k,) in con.execute("SELECT number FROM event WHERE type = 'INVESTIGATION'")}
+    known = {"complaint": complaints, "recall": recalls, "investigation": cases,
+             "test": cohorts, "baseline": labels,
              "mechanism": {MECHANISM.id}}  # fmt: skip
     rows = con.execute("SELECT text, refs FROM statement").fetchall()
     assert rows
@@ -217,10 +221,58 @@ def test_a_sentence_without_evidence_is_refused() -> None:
         mechanism=MECHANISM, make="JEEP", family="COMMANDER", first_year=2006, last_year=2006,
         state="ABSTAINED", codes=(), alone=None, corrected=None, cohort_id="", complaints=0,
         reports=0, reports_when_flagged=None, first_month=None, keys=(), links=(), baselines=(),
-        recall=None, known=(), decisions=(), details=(),
+        recall=None, known=(), decisions=(), details=(), peers=None, publicity=None,
+        widely_known=None,
     )  # fmt: skip
     with pytest.raises(ValueError, match="no evidence"):
         statements(facts)
+
+
+# Similar vehicles and publicity --------------------------------------------------------------
+
+
+def test_reports_after_the_news_are_counted_separately(released: Config) -> None:
+    cohort = Cohort("JEEP", "GRAND CHEROKEE", 2005, 2006)
+    keys = ["10101116", "10103300", "10116788", "10128091"]
+    with connect(released) as con:
+        (gm,) = known_events(con, MECHANISM.id)
+        assert (gm.number, gm.day) == ("14V047000", date(2014, 2, 11))
+        early = measure_publicity(con, [gm], keys, cohort, "2005-12")
+        assert early is not None and (early.after, early.share) == (0, 0.0)
+        # The same reports, had the first public event come before most of them.
+        sooner = PublicEvent("investigation", "X", date(2004, 12, 1))
+        late = measure_publicity(con, [gm, sooner], keys, cohort, "9999-12")
+        assert late is not None and late.event == sooner
+        assert (late.after, late.reports) == (3, 4)
+        # Nothing after the chosen month is used.
+        then = measure_publicity(con, [sooner], keys, cohort, "2004-11")
+        assert then is not None and (then.after, then.reports) == (0, 1)
+        assert measure_publicity(con, [], keys, cohort, "9999-12") is None
+
+
+def test_similar_vehicles_are_counted_for_the_same_years(released: Config) -> None:
+    cohort = Cohort("JEEP", "GRAND CHEROKEE", 2005, 2006)
+    with connect(released) as con:
+        peers = compare_with_peers(con, MECHANISM, set(QUOTES), cohort, "9999-12", 1)
+        rows = con.execute(
+            "SELECT make, count(*) FROM incident WHERE prod_type = 'V' AND family IS NOT NULL"
+            " AND model_year IN (2005, 2006) AND family <> 'GRAND CHEROKEE'"
+            " AND visible_from BETWEEN '2003-01-01' AND '2014-12-31' GROUP BY 1"
+        ).fetchall()
+        assert peers.complaints == sum(n for _, n in rows)
+        assert peers.reports == 2
+        assert peers.models == 1  # both are Cobalts
+        assert compare_with_peers(con, MECHANISM, set(QUOTES), cohort, "2004-12", 1).reports == 0
+
+
+def test_the_dossier_says_where_a_link_comes_from(api: TestClient) -> None:
+    said = [x["text"] for x in get(api, f"/signals/{JEEP}/dossier")["sections"]["AGAINST"]]  # type: ignore[index]
+    assert any(s.startswith("The link to airbag deployment comes from recall 14V047") for s in said)
+    # The one denial in the fixtures, 10480814, is about a Commander. The repeated pair is not.
+    assert said[-1].startswith("We also checked for denials, ")
+    assert "repeated reports" not in said[-1]
+    limits = [x["text"] for x in get(api, f"/signals/{JEEP}/dossier")["sections"]["LIMITS"]]  # type: ignore[index]
+    assert any("before recall 14V047000 made this failure widely known" in s for s in limits)
 
 
 # Links between failures ---------------------------------------------------------------------

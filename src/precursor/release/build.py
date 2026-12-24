@@ -22,6 +22,7 @@ from precursor.adapters.nhtsa import SnapshotRegistry
 from precursor.bench import scoreboard
 from precursor.chains import explained_links, load_join, reported_links, reports_both
 from precursor.config import Config
+from precursor.context import PublicEvent, compare_with_peers, known_events, measure_publicity
 from precursor.corpus import connect, selected_by_year
 from precursor.dossier import Baseline, SignalFacts, months_between, statements
 from precursor.identity import squash
@@ -33,6 +34,7 @@ from precursor.recognition import RecallMatch, load_matches
 from precursor.release.trust import measure
 from precursor.runs import code_version
 from precursor.signatures import Mechanism, load_taxonomy
+from precursor.stats.panel import Cohort
 from precursor.stats.run import stats_path
 
 HERE = Path(__file__).parent
@@ -90,6 +92,7 @@ class _Builder:
         read_for_both = load_details(config, mechanism, Stage.JOINED) if join else {}
         self.joined = [d for d in read_for_both.values() if join and reports_both(d, join)]
         self.recalls = load_matches(ledger, mechanism.id)
+        self.publicity = known_events(ledger, mechanism.id)
         self.counted = {d.incident_key for d in self.decisions.values() if d.outcome == "COUNTED"}
 
     def run(self) -> dict[str, Any]:
@@ -257,9 +260,14 @@ class _Builder:
             codes.append("SINGLE_PERIOD")
         if lead[8] < -log10(self.config.statistics.alpha) or not (codes or corrected or alone):
             codes.append("EVIDENCE_BELOW_THRESHOLD")
+        matches = self._matches(make, family, first_year, last_year)
+        own = self._events(signal_id, make, family, first_year, last_year, matches)
+        cohort = Cohort(make, family, first_year, last_year)
+        publicity = measure_publicity(self.ledger, [*self.publicity, *own], keys, cohort, until)
+        if publicity and publicity.share > self.config.statistics.max_publicity_share:
+            codes.append("PUBLICITY_DOMINATED")
         state = "ABSTAINED" if codes else "FLAGGED" if corrected else "WATCH"
 
-        matches = self._matches(make, family, first_year, last_year)
         flagged_on = corrected or alone
         known = [m for m in matches if flagged_on and f"{m.visible_from:%Y-%m}" <= flagged_on]
         later = [m for m in matches if m not in known]
@@ -291,8 +299,6 @@ class _Builder:
                 for x in links
             ),
         )
-        self._events(signal_id, make, family, first_year, last_year, matches)
-
         facts = SignalFacts(
             mechanism=self.mechanism,
             make=make,
@@ -315,6 +321,16 @@ class _Builder:
             known=tuple(m.campaign for m in known),
             decisions=tuple(self._family(make, family)),
             details=tuple(details),
+            peers=compare_with_peers(
+                self.ledger,
+                self.mechanism,
+                self.counted,
+                cohort,
+                until,
+                self.config.statistics.min_incidents,
+            ),
+            publicity=publicity,
+            widely_known=min(self.publicity, key=lambda e: e.day, default=None),
         )
         _insert(self.out, "statement", ((signal_id, *row) for row in statements(facts)))
         ahead = months_between(flagged_on, recall.visible_from) if flagged_on and recall else None
@@ -346,6 +362,7 @@ class _Builder:
                     self._severity(keys, details),
                     0,
                     facts.hypothesis,
+                    publicity.share if publicity else 0.0,
                 )
             ],
         )
@@ -445,8 +462,8 @@ class _Builder:
         first: int,
         last: int,
         matches: list[RecallMatch],
-    ) -> None:
-        """Official actions on the same vehicle, marking the ones about this mechanism."""
+    ) -> list[PublicEvent]:
+        """Store official actions on the same vehicle. Returns the ones about this mechanism."""
         quotes = {m.campaign: m.quote for m in matches}
         recalls = self.ledger.execute(
             """SELECT campaign, min(visible_from), min(components[1]) FROM recall r
@@ -480,6 +497,11 @@ class _Builder:
             for n, d, title, c in investigations
         ]
         _insert(self.out, "event", sorted(rows, key=lambda r: (r[1], r[3])))
+        return [
+            PublicEvent(kind.lower(), number, date.fromisoformat(day))
+            for _, day, kind, number, _, about, _ in rows
+            if about and day
+        ]
 
     def _severity(self, keys: list[str], details: list[Detail]) -> str:
         """The worst outcome in any counted complaint: official flags first, then quoted words."""
@@ -585,7 +607,9 @@ def _rank(out: sqlite3.Connection) -> None:
             "SELECT signal_id, count(*) FROM link WHERE status = 'ACTIVE' AND incidents > 0 GROUP BY 1"
         ).fetchall()
     )
-    rows = out.execute("SELECT id, state, severity, known_when_flagged, peak_log10_e FROM signal")
+    rows = out.execute(
+        "SELECT id, state, severity, known_when_flagged, peak_log10_e, publicity_share FROM signal"
+    )
     order = {"FLAGGED": 0, "WATCH": 1, "ABSTAINED": 2}
     ranked = sorted(
         rows.fetchall(),
@@ -595,6 +619,7 @@ def _rank(out: sqlite3.Connection) -> None:
             r[3] != "[]",
             -min(links.get(r[0], 0), 1),
             -r[4],
+            r[5],
             r[0],
         ),
     )

@@ -13,7 +13,8 @@ from dataclasses import dataclass
 from datetime import date
 from difflib import SequenceMatcher
 
-from precursor.chains import Link
+from precursor.chains import Document, Link
+from precursor.context import Peers, PublicEvent, Publicity
 from precursor.reader.decide import Decision
 from precursor.reader.detail import Detail
 from precursor.recognition import RecallMatch
@@ -68,13 +69,16 @@ class SignalFacts:
     known: tuple[str, ...]
     decisions: tuple[Decision, ...]
     details: tuple[Detail, ...]
+    peers: Peers | None
+    publicity: Publicity | None
+    widely_known: PublicEvent | None  # when any owner could have heard of this failure
 
     @property
     def vehicle(self) -> str:
         years = str(self.first_year)
         if self.last_year != self.first_year:
             years += f" to {self.last_year}"
-        return f"{years} {self.make.title()} {self.family.title()}"
+        return f"{years} {vehicle_name(self.make, self.family)}"
 
     @property
     def hypothesis(self) -> str:
@@ -154,6 +158,32 @@ def _for(f: SignalFacts) -> Iterator[Sentence]:
 
 
 def _against(f: SignalFacts) -> Iterator[Sentence]:
+    """Every check runs for every signal, and the ones that find nothing are named."""
+    checks = {
+        "denials": _denials,
+        "other causes": _other_causes,
+        "disagreements between models": _disagreements,
+        "repeated reports": _repeats,
+        "component codes that did as well": _codes_as_good,
+        "the same failure in similar vehicles": _similar_vehicles,
+        "reports that followed publicity": _after_publicity,
+        "links with too little support": _thin_links,
+        "earlier recalls": _already_public,
+    }
+    empty = []
+    for name, check in checks.items():
+        found = list(check(f))
+        yield from found
+        if not found:
+            empty.append(name)
+    if empty:
+        yield (
+            f"We also checked for {_join(empty)}, and found none.",
+            [{"type": "test", "id": f.cohort_id}],
+        )
+
+
+def _denials(f: SignalFacts) -> Iterator[Sentence]:
     denied = sorted({d.incident_key for d in f.decisions if any(r.denied for r in d.readings)})
     if denied:
         yield (
@@ -161,6 +191,9 @@ def _against(f: SignalFacts) -> Iterator[Sentence]:
             f" {_verb(len(denied), 'denies', 'deny')} it.",
             _complaints(denied),
         )
+
+
+def _other_causes(f: SignalFacts) -> Iterator[Sentence]:
     other = _with_mark(f, "OTHER_CAUSE")
     if other:
         yield (
@@ -168,6 +201,9 @@ def _against(f: SignalFacts) -> Iterator[Sentence]:
             f" {_verb(len(other), 'mentions', 'mention')} another possible cause.",
             _complaints(other),
         )
+
+
+def _disagreements(f: SignalFacts) -> Iterator[Sentence]:
     split = sorted({d.incident_key for d in f.decisions if d.basis.startswith("TIE_BREAKER")})
     if split:
         yield (
@@ -175,6 +211,9 @@ def _against(f: SignalFacts) -> Iterator[Sentence]:
             " decided.",
             _complaints(split),
         )
+
+
+def _repeats(f: SignalFacts) -> Iterator[Sentence]:
     if pairs := possible_duplicates(f):
         keys = sorted({k for pair in pairs for k in pair})
         yield (
@@ -183,6 +222,9 @@ def _against(f: SignalFacts) -> Iterator[Sentence]:
             " are still counted.",
             _complaints(keys),
         )
+
+
+def _codes_as_good(f: SignalFacts) -> Iterator[Sentence]:
     for b in f.baselines:
         if b.comparable and b.corrected and f.corrected and b.corrected <= f.corrected:
             same = b.corrected == f.corrected
@@ -192,21 +234,80 @@ def _against(f: SignalFacts) -> Iterator[Sentence]:
                 " same test.",
                 [{"type": "baseline", "id": b.label}],
             )
+
+
+def _similar_vehicles(f: SignalFacts) -> Iterator[Sentence]:
+    if f.peers is None or not f.peers.reports:
+        return
+    test: list[dict[str, object]] = [{"type": "test", "id": f.cohort_id}]
+    yield (
+        f"In the same period, owners of {_count(f.peers.models, 'other model')} from the same years"
+        f" reported it too: {_count(f.peers.reports, 'report')} in {f.peers.complaints:,}"
+        " complaints.",
+        test,
+    )
+    if f.peers.higher:
+        names = [vehicle_name(*v) for v in f.peers.higher[:3]]
+        yield f"{_join(names)} had a larger share of such reports.", test
+
+
+def _after_publicity(f: SignalFacts) -> Iterator[Sentence]:
+    if f.publicity is None or not f.publicity.after:
+        return
+    event = f.publicity.event
+    yield (
+        f"{f.publicity.after} of the {_count(f.publicity.reports, 'report')} behind this result"
+        f" arrived on or after {day(event.day)}, when {event.kind} {event.number} made the failure"
+        " public. Publicity can prompt reports.",
+        [{"type": event.kind, "id": event.number}],
+    )
+
+
+def _thin_links(f: SignalFacts) -> Iterator[Sentence]:
+    for x in f.links:
+        if x.type == "CO_REPORTED" and x.status != "ACTIVE":
+            yield (
+                f"Only {_count(len(x.incidents), 'complaint')} about this model"
+                f" {_verb(len(x.incidents), 'mentions', 'mention')} problems with both"
+                f" {LABELS[x.source]} and {LABELS[x.target]}. That is too few to call a pattern.",
+                _complaints(list(x.incidents)),
+            )
+    reported = {x.target for x in f.links if x.type == "CO_REPORTED" and x.status == "ACTIVE"}
+    first: dict[str, Document] = {}
+    for x in sorted(f.links, key=lambda x: x.document.visible_from if x.document else date.max):
+        if x.document and x.target not in reported | {f.mechanism.function}:
+            first.setdefault(x.target, x.document)
+    by_recall: dict[str, list[str]] = {}
+    for target, document in first.items():
+        by_recall.setdefault(document.number, []).append(LABELS[target])
+    for number, targets in by_recall.items():
+        yield (
+            f"The {'link' if len(targets) == 1 else 'links'} to {_join(sorted(targets))}"
+            f" {_verb(len(targets), 'comes', 'come')} from recall {number}, not from a pattern in"
+            " this model's complaints.",
+            [{"type": "recall", "id": number}],
+        )
+
+
+def _already_public(f: SignalFacts) -> Iterator[Sentence]:
     if f.known:
         yield (
             f"This failure was already public when we flagged it: recall {_join(list(f.known))}.",
             [{"type": "recall", "id": k} for k in f.known],
         )
-    yield (
-        "We looked for denials, other causes, disagreements between models, repeated reports,"
-        " component codes that did as well, and earlier recalls. Anything found is listed above.",
-        [{"type": "test", "id": f.cohort_id}],
-    )
 
 
 def _limits(f: SignalFacts) -> Iterator[Sentence]:
     refs: list[dict[str, object]] = [{"type": "mechanism", "id": f.mechanism.id}]
     yield f.mechanism.origin, refs
+    last = f.mechanism.scope.visible_to
+    if f.widely_known and last < f.widely_known.day:
+        event = f.widely_known
+        yield (
+            f"The test only uses complaints public by {day(last)}. That is before {event.kind}"
+            f" {event.number} made this failure widely known, so that news prompted none of them.",
+            [{"type": event.kind, "id": event.number}],
+        )
     yield (
         "Complaints are what owners reported. They are not verified, and they do not prove a defect"
         " or its cause.",
@@ -217,6 +318,10 @@ def _limits(f: SignalFacts) -> Iterator[Sentence]:
         " since.",
         refs,
     )
+
+
+def vehicle_name(make: str, family: str) -> str:
+    return f"{make} {family}".title().replace(" And ", " and ")
 
 
 def possible_duplicates(f: SignalFacts) -> list[tuple[str, str]]:

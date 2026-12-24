@@ -219,8 +219,12 @@ def _at(store: Store, rows: list[dict[str, Any]], month: str, minimum: int) -> l
         flagged = row["state"] == "FLAGGED" and row["corrected_month"] <= month
         watched = row["alone_month"] is not None and row["alone_month"] <= month
         enough = look["reports"] >= minimum
-        state = "FLAGGED" if flagged else "WATCH" if watched and enough else "ABSTAINED"
-        codes = [] if state != "ABSTAINED" else ["EVIDENCE_BELOW_THRESHOLD"]
+        publicised = "PUBLICITY_DOMINATED" in row["codes"] and watched
+        if publicised:
+            state, codes = "ABSTAINED", ["PUBLICITY_DOMINATED"]
+        else:
+            state = "FLAGGED" if flagged else "WATCH" if watched and enough else "ABSTAINED"
+            codes = [] if state != "ABSTAINED" else ["EVIDENCE_BELOW_THRESHOLD"]
         if not enough:
             codes.insert(0, "LOW_SUPPORT")
         recalled = row["recalled_on"] is not None and row["recalled_on"][:7] <= month
@@ -235,6 +239,7 @@ def _at(store: Store, rows: list[dict[str, Any]], month: str, minimum: int) -> l
                 "peak_log10_e": None,
                 "severity": None,
                 "hypothesis": None,
+                "publicity_share": None,
                 "alone_month": row["alone_month"] if watched else None,
                 "corrected_month": row["corrected_month"] if flagged else None,
                 "reports_when_flagged": row["reports_when_flagged"] if flagged else None,
