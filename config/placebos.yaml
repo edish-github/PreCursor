@@ -1,0 +1,8 @@
+# Words that say nothing about how a vehicle failed. Each goes through the same test as a real
+# mechanism, on the same real complaints, so any vehicle flagged for one is a false alarm.
+# Simulations assume complaints arrive independently. These do not have to: they carry whatever
+# clustering, repeat reporting and campaigns the real data has.
+# Fixed 2026-12-24, before the first run. Not to be edited after seeing results.
+version: 1
+words: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY, WIFE, HUSBAND, DAUGHTER,
+        SON, MOTHER, FATHER, NEIGHBOR, FRIEND, GROCERY, CHURCH, SCHOOL, VACATION, HOLIDAY]
