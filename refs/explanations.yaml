@@ -2,6 +2,10 @@
 # These explain a link. They are not evidence that owners reported it, and never count as such.
 key-contact-shutoff:
   - source: IGNITION_KEY_CONTROL
+    target: OCCUPANT_RESTRAINT_DEPLOYMENT
+    filing: 14V047-PART573-2014-02-07
+    quote: The timing of the key movement out of the "run" position, relative to the activation of the sensing algorithm of the crash event, may result in the airbags not deploying
+  - source: IGNITION_KEY_CONTROL
     target: PROPULSION
     recall: 14V047000
     quote: may cause the ignition switch to move out of the run position, turning off the engine
@@ -21,3 +25,19 @@ key-contact-shutoff:
     target: BRAKING
     recall: 14V373000
     quote: the engine will turn off, which will then depower various key safety systems including but not limited to air bags, power steering, and power braking
+  - source: PROPULSION
+    target: OCCUPANT_RESTRAINT_DEPLOYMENT
+    recall: 14V438000
+    quote: the engine will turn off, which will then depower various key safety systems including but not limited to air bags, power steering, and power braking
+  - source: PROPULSION
+    target: STEERING_ASSIST
+    recall: 14V438000
+    quote: the engine will turn off, which will then depower various key safety systems including but not limited to air bags, power steering, and power braking
+  - source: PROPULSION
+    target: BRAKING
+    recall: 14V438000
+    quote: the engine will turn off, which will then depower various key safety systems including but not limited to air bags, power steering, and power braking
+  - source: IGNITION_KEY_CONTROL
+    target: PROPULSION
+    recall: 14V438000
+    quote: the driver may accidentally hit the ignition key with their knee, unintentionally knocking the key out of the run position, turning off the engine

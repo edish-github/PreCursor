@@ -7,14 +7,15 @@ links that fall short are listed as rejected instead of disappearing.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from collections.abc import Collection, Iterable, Mapping
+from dataclasses import dataclass, replace
 from datetime import date
 
 import duckdb
 import yaml
 
-from precursor.config import ROOT
+from precursor.config import ROOT, Config
+from precursor.filings import load_filing
 from precursor.reader.detail import NONE, Detail
 from precursor.signatures import load_taxonomy
 
@@ -23,8 +24,13 @@ from precursor.signatures import load_taxonomy
 class Document:
     kind: str
     number: str
-    visible_from: date
+    visible_from: date | None  # None when nobody knows, which keeps it out of past views
     quote: str
+    page: int | None = None
+    start: int | None = None
+    stop: int | None = None
+    recall: str = ""  # the recall this document belongs to
+    covers_vehicle: bool = False  # whether that recall covers the signal's own vehicle
 
 
 @dataclass(frozen=True)
@@ -90,22 +96,45 @@ def reports_both(detail: Detail, join: Join) -> bool:
     return set(join.failures) <= {m.value for m in detail.marks if m.kind == "FAILURE"}
 
 
-def explained_links(con: duckdb.DuckDBPyConnection, mechanism_id: str) -> list[Link]:
-    """Links stated in official recall texts. Every quote must be in the stored record."""
+def explained_links(
+    config: Config, con: duckdb.DuckDBPyConnection, mechanism_id: str
+) -> list[Link]:
+    """Links stated in official documents. Every quote must be in the stored text."""
     listed = yaml.safe_load((ROOT / "refs" / "explanations.yaml").read_text())
     links = []
     for entry in listed.get(mechanism_id, []):
-        row = con.execute(
-            "SELECT min(visible_from), bool_and(contains(concat_ws(' ', defect, consequence), ?))"
-            " FROM recall WHERE campaign = ?",
-            [entry["quote"], entry["recall"]],
-        ).fetchone()
-        if row is None or not row[1]:
-            raise ValueError(f"the explanation quote is not in recall {entry['recall']}")
-        document = Document("RECALL_RECORD", entry["recall"], row[0], entry["quote"])
+        if "filing" in entry:
+            filing = load_filing(config, entry["filing"])
+            page, start, stop = filing.find(entry["quote"])
+            document = Document(
+                "PART_573_LETTER", filing.id, filing.listed.visible_from, entry["quote"],
+                page, start, stop, filing.listed.recall,
+            )  # fmt: skip
+        else:
+            document = _recall_quote(con, entry["recall"], entry["quote"])
         links.append(
             Link(
                 "MECHANISTIC_EXPLANATION", entry["source"], entry["target"], (), "ACTIVE", document
             )
         )
     return links
+
+
+def for_vehicle(links: Iterable[Link], recalls: Collection[str]) -> list[Link]:
+    """The same links, marking the documents that are about the vehicle these recalls cover."""
+    return [
+        replace(x, document=replace(x.document, covers_vehicle=x.document.recall in recalls))
+        if x.document else x
+        for x in links
+    ]  # fmt: skip
+
+
+def _recall_quote(con: duckdb.DuckDBPyConnection, campaign: str, quote: str) -> Document:
+    row = con.execute(
+        "SELECT min(visible_from), bool_and(contains(concat_ws(' ', defect, consequence), ?))"
+        " FROM recall WHERE campaign = ?",
+        [quote, campaign],
+    ).fetchone()
+    if row is None or not row[1]:
+        raise ValueError(f"the explanation quote is not in recall {campaign}")
+    return Document("RECALL_RECORD", campaign, row[0], quote, recall=campaign)

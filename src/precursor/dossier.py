@@ -9,7 +9,7 @@ import json
 import re
 from collections import Counter
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from difflib import SequenceMatcher
 
@@ -274,19 +274,30 @@ def _thin_links(f: SignalFacts) -> Iterator[Sentence]:
             )
     reported = {x.target for x in f.links if x.type == "CO_REPORTED" and x.status == "ACTIVE"}
     first: dict[str, Document] = {}
-    for x in sorted(f.links, key=lambda x: x.document.visible_from if x.document else date.max):
+    for x in sorted(f.links, key=_best_document):
         if x.document and x.target not in reported | {f.mechanism.function}:
             first.setdefault(x.target, x.document)
-    by_recall: dict[str, list[str]] = {}
+    by_document: dict[Document, list[str]] = {}
     for target, document in first.items():
-        by_recall.setdefault(document.number, []).append(LABELS[target])
-    for number, targets in by_recall.items():
+        by_document.setdefault(replace(document, quote=""), []).append(LABELS[target])
+    for document, targets in by_document.items():
+        recall = document.kind == "RECALL_RECORD"
+        source = f"recall {document.number}" if recall else "a manufacturer's letter to NHTSA"
+        if not document.covers_vehicle:
+            source += " about other vehicles"
         yield (
             f"The {'link' if len(targets) == 1 else 'links'} to {_join(sorted(targets))}"
-            f" {_verb(len(targets), 'comes', 'come')} from recall {number}, not from a pattern in"
+            f" {_verb(len(targets), 'comes', 'come')} from {source}, not from a pattern in"
             " this model's complaints.",
-            [{"type": "recall", "id": number}],
+            [{"type": "recall" if recall else "filing", "id": document.number}],
         )
+
+
+def _best_document(link: Link) -> tuple[bool, date]:
+    """This vehicle's own documents first, then the earliest."""
+    if link.document is None:
+        return True, date.max
+    return not link.document.covers_vehicle, link.document.visible_from or date.max
 
 
 def _already_public(f: SignalFacts) -> Iterator[Sentence]:
