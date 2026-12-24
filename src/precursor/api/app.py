@@ -104,17 +104,18 @@ def create_app(results_file: Path | None = None, decisions_file: Path | None = N
 def _pages(app: FastAPI) -> None:
     """The interface. Every address without a file of its own opens it, and it finds its way."""
     app.mount("/assets", StaticFiles(directory=PAGES / "assets"))
-    page = FileResponse(PAGES / "index.html", headers={"Content-Security-Policy": PAGE_POLICY})
 
     @app.get("/mark.svg", include_in_schema=False)
-    def mark() -> Response:
-        return FileResponse(PAGES / "mark.svg")
+    @app.get("/share.jpg", include_in_schema=False)
+    def picture(request: Request) -> Response:
+        return FileResponse(PAGES / request.url.path[1:])
 
     @app.get("/{path:path}", include_in_schema=False)
     def interface(path: str) -> Response:
         if path.startswith("api/"):
             raise StarletteHTTPException(404, "There is nothing at this address.")
-        return page
+        # A new response each time: compressing one changes its headers for good.
+        return FileResponse(PAGES / "index.html", headers={"Content-Security-Policy": PAGE_POLICY})
 
 
 def _errors(app: FastAPI) -> None:

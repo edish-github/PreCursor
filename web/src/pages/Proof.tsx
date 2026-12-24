@@ -31,9 +31,10 @@ export function Proof() {
   const watched = useApi<Watchlist>(url("/watchlist", { limit: 1 }));
   const followed = useApi<LookAhead>(url("/watchlist/look-ahead"));
   const drawn = useApi<Bench>(url("/benchmark"));
+  const signals = useApi<{ items: unknown[] }>(url("/signals", { mechanism: "key-contact-shutoff", limit: 1 }));
   const [watch, ahead, bench] = [watched.data, followed.data, drawn.data];
   // Shown together, so nothing moves under the reader.
-  const ready = [recount, watched, followed, drawn].every((call) => call.data || call.error);
+  const ready = [recount, watched, followed, drawn, signals].every((call) => call.data || call.error);
   const about = useApi<About>(url("/about")).data;
   const placebo = watch?.placebo;
   const same = ahead?.read_by_hand.filter((r) => r.same === "yes").length ?? 0;
@@ -133,10 +134,16 @@ export function Proof() {
                 In 2004, a knee against the key could switch off a Jeep. The AI read each report without being told the make of
                 car. It had to quote the owner's own words, and code checked every quote. It never writes a number.
               </p>
-              <p style={{ marginTop: 20, display: "flex", flexWrap: "wrap", gap: "8px 24px" }}>
-                <Link href="/proof/replay">Replay it month by month</Link>
-                <Link href="/proof/reader">See one report being read</Link>
-              </p>
+              {signals.data?.items.length ? (
+                <p style={{ marginTop: 20, display: "flex", flexWrap: "wrap", gap: "8px 24px" }}>
+                  <Link href="/proof/replay">Replay it month by month</Link>
+                  <Link href="/proof/reader">See one report being read</Link>
+                </p>
+              ) : (
+                <p className="soft" style={{ marginTop: 20 }}>
+                  A second AI is still checking its answers. The results will be here when it finishes.
+                </p>
+              )}
             </section>
 
             {bench ? (
@@ -168,7 +175,7 @@ export function Proof() {
       {sheet === "read" && ahead ? (
         <Sheet title="Official action that followed" onClose={() => setSheet(null)}>
           <p className="soft">
-            Between January 2025 and {month(ahead.followed_until)}. We compared each record with the reports by hand.
+            Between January 2025 and {month(ahead.followed_until)}. We compared each record with the reports, with AI help.
           </p>
           <ul className="rows">
             {ahead.read_by_hand.map((r) => (
