@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict
 from precursor.config import ROOT, Config
 from precursor.corpus import STUDY, connect
 from precursor.masking import redact
+from precursor.release.watchlist import build_watchlist
 
 BLOCK = 4096  # complaints per compressed block
 
@@ -71,7 +72,8 @@ def build_search(config: Config) -> dict[str, Any]:
     with ProcessPoolExecutor(len(chosen) + 1) as pool:
         jobs = {n: pool.submit(_pack, config, folder, n, w) for n, w in chosen.items()}
         jobs["official"] = pool.submit(_official, config, folder)
-        return {name: job.result() for name, job in jobs.items()}
+        sizes = {name: job.result() for name, job in jobs.items()}
+    return sizes | {"watchlist": build_watchlist(config, folder)}
 
 
 def _pack(config: Config, folder: Path, name: str, window: Window) -> dict[str, Any]:
@@ -165,7 +167,8 @@ def _official(config: Config, folder: Path) -> dict[str, Any]:
     with connect(config) as con:
         recalls = con.execute(
             f"""SELECT v.make, v.family, campaign, list_sort(list(DISTINCT model_year)),
-              min(visible_from), max(potentially_affected), min(defect)
+              min(visible_from), max(potentially_affected),
+              min(components[1]), min(defect), min(consequence)
             FROM recall r JOIN {vehicles} ON r.make = v.make_raw AND r.model = v.model_raw
             WHERE model_year BETWEEN ? AND ? AND visible_from IS NOT NULL
             GROUP BY ALL ORDER BY campaign, v.make, v.family""",
@@ -173,7 +176,7 @@ def _official(config: Config, folder: Path) -> dict[str, Any]:
         ).fetchall()
         cases = con.execute(
             f"""SELECT v.make, v.family, action_number, list_sort(list(DISTINCT model_year)),
-              min(opened), min(subject), list_distinct(flatten(list(campaigns)))
+              min(opened), min(subject), min(summary), list_distinct(flatten(list(campaigns)))
             FROM investigation i JOIN {vehicles} ON i.make = v.make_raw AND i.model = v.model_raw
             WHERE model_year BETWEEN ? AND ? AND opened IS NOT NULL
             GROUP BY ALL ORDER BY action_number, v.make, v.family""",
@@ -181,28 +184,28 @@ def _official(config: Config, folder: Path) -> dict[str, Any]:
         ).fetchall()
     actions: dict[str, tuple[Any, ...]] = {}
     covers = []
-    for make, family, number, years, day, affected, defect in recalls:
-        text = zlib.compress(redact(defect or "").encode(), 9)
-        actions.setdefault(number, ("RECALL", day.isoformat(), affected, text, None))
+    for make, family, number, years, day, affected, part, defect, risk in recalls:
+        text = zlib.compress(redact(f"{defect or ''} {risk or ''}".strip()).encode(), 9)
+        actions.setdefault(number, ("RECALL", day.isoformat(), affected, part, text, None))
         covers.append((make, family, number, json.dumps(years)))
-    for make, family, number, years, day, subject, campaigns in cases:
-        text = zlib.compress(redact(subject or "").encode(), 9)
+    for make, family, number, years, day, subject, summary, campaigns in cases:
+        text = zlib.compress(redact(summary or "").encode(), 9)
         led_to = json.dumps(sorted(campaigns or []))
-        actions.setdefault(number, ("INVESTIGATION", day.isoformat(), None, text, led_to))
+        actions.setdefault(number, ("INVESTIGATION", day.isoformat(), None, subject, text, led_to))
         covers.append((make, family, number, json.dumps(years)))
     path = folder / "official.sqlite"
     path.unlink(missing_ok=True)
     with closing(sqlite3.connect(path)) as out:
         out.execute(
             "CREATE TABLE action(number TEXT PRIMARY KEY, type TEXT, day TEXT, affected INTEGER,"
-            " text BLOB, led_to TEXT) WITHOUT ROWID"
+            " title TEXT, text BLOB, led_to TEXT) WITHOUT ROWID"
         )
         out.execute(
             "CREATE TABLE covers(make TEXT, family TEXT, number TEXT, model_years TEXT,"
             " PRIMARY KEY(make, family, number)) WITHOUT ROWID"
         )
         rows = ((number, *found) for number, found in sorted(actions.items()))
-        out.executemany("INSERT INTO action VALUES (?, ?, ?, ?, ?, ?)", rows)
+        out.executemany("INSERT INTO action VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
         out.executemany("INSERT INTO covers VALUES (?, ?, ?, ?)", covers)
         out.commit()
         out.execute("VACUUM")
