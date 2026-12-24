@@ -35,6 +35,17 @@ CODES = {
 }
 
 
+def _keep_for(path: str) -> str:
+    """Answers only change with a new deployment, which empties the host's shared cache."""
+    if path.endswith("/decisions"):
+        return "no-store"
+    if path.startswith("/assets/"):
+        return "public, max-age=31536000, immutable"  # the name changes with the contents
+    if path.startswith("/api/"):
+        return "public, max-age=300, s-maxage=86400"
+    return "public, max-age=0, s-maxage=86400, must-revalidate"
+
+
 class Headers:
     """Written against ASGI directly: the framework's helper fails when a visitor leaves early."""
 
@@ -54,11 +65,8 @@ class Headers:
                 if path.startswith("/api/v1"):
                     # Answers are data. Opened directly in a browser, they can load and run nothing.
                     headers["Content-Security-Policy"] = POLICY
-                    if scope["method"] == "GET" and message["status"] == 200:
-                        # Results only change with a new deployment, which empties the host's cache.
-                        shared = "public, max-age=300, s-maxage=86400"
-                        fresh = "no-store" if path.endswith("/decisions") else shared
-                        headers["Cache-Control"] = fresh
+                if scope["method"] == "GET" and message["status"] == 200:
+                    headers["Cache-Control"] = _keep_for(path)
             await send(message)
 
         await self.app(scope, receive, with_headers)

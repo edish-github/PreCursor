@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import lzma
 import sqlite3
+import tempfile
 import threading
 from pathlib import Path
 from typing import Any
@@ -17,6 +19,11 @@ FLAGS = {"crash", "fire", "redacted", "denied", "alone", "corrected", "matches"}
 
 class Store:
     def __init__(self, path: Path) -> None:
+        packed = path.with_name(path.name + ".xz")
+        if not path.exists() and packed.exists():
+            # The hosted copy travels compressed. Its own disk is read-only, so it opens elsewhere.
+            path = Path(tempfile.mkdtemp()) / path.name
+            path.write_bytes(lzma.decompress(packed.read_bytes()))
         self.uri = f"file:{path}?mode=ro&immutable=1"
         self.local = threading.local()
 

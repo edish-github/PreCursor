@@ -22,7 +22,7 @@ pipeline = [
 dev = ["pytest>=8", "pytest-xdist>=3", "hypothesis>=6", "ruff>=0.8", "mypy>=1.13", "types-PyYAML"]
 
 [tool.vercel]
-entrypoint = "precursor.api.main:app"
+entrypoint = "src.precursor.api.main:app"
 
 [tool.uv]
 default-groups = ["pipeline", "dev"]

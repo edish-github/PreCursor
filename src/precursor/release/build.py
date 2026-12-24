@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import lzma
 import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable
@@ -71,6 +72,7 @@ def build_release(config: Config, mechanisms: Iterable[Mechanism]) -> dict[str, 
         out.commit()
         out.execute("VACUUM")
     partial.replace(path)
+    path.with_name(path.name + ".xz").write_bytes(lzma.compress(path.read_bytes(), preset=3))
     summary["bytes"] = path.stat().st_size
     summary["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
     return summary

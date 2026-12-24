@@ -1,8 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "fastapi",
   "functions": {
     "src/precursor/api/main.py": {
-      "includeFiles": "data/release/**"
+      "includeFiles": "{data/release,web/dist}/**"
+    }
+  },
+  "build": {
+    "env": {
+      "UV_NO_DEFAULT_GROUPS": "1"
     }
   }
 }

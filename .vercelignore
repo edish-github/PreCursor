@@ -1,6 +1,7 @@
 # This file replaces .gitignore for uploads, so secrets and raw data are listed here again.
 .env
 .env.*
+.vercel
 .git
 .github
 .venv
@@ -8,6 +9,9 @@
 **/__pycache__
 data/*
 !data/release
+data/release/results.sqlite
+web/*
+!web/dist
 benchmark/cases
 docs
 prompts

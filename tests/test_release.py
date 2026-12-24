@@ -24,6 +24,7 @@ from fastapi.testclient import TestClient
 from conftest import FIXTURES, register
 from precursor.api.app import create_app
 from precursor.api.evidence import segments
+from precursor.api.store import Store
 from precursor.api.words import mark
 from precursor.bench import _compare, _months_ahead
 from precursor.chains import explained_links, for_vehicle, load_join, reported_links, reports_both
@@ -135,6 +136,12 @@ def get(api: TestClient, path: str, status: int = 200) -> dict[str, object]:
 
 
 # The results file ---------------------------------------------------------------------------
+
+
+def test_the_hosted_copy_opens_from_its_compressed_file(results: Path, tmp_path: Path) -> None:
+    packed = results.with_name(results.name + ".xz")
+    (tmp_path / packed.name).write_bytes(packed.read_bytes())
+    assert Store(tmp_path / results.name).meta("built_at") == Store(results).meta("built_at")
 
 
 def test_every_stored_quote_is_the_owners_exact_words(results: Path) -> None:
