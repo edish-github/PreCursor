@@ -83,9 +83,11 @@ def run_stage(
     log: Callable[[str], None],
 ) -> dict[str, Any]:
     readers = config.reader
-    screener, second = readers.screen, readers.second
+    screener, second, third = readers.screen, readers.second, readers.tie_breaker
     if mechanism.is_benchmark:
         screener, second = readers.benchmark_screen, readers.benchmark_second
+        if mechanism.id not in readers.benchmark_shared_tie_breaker:
+            third = readers.benchmark_tie_breaker
     if stage is Stage.REJECTS:
         return read(config, client, screener, mechanism, rejects(config, mechanism), stage, log)
     if stage is Stage.JOINED:
@@ -113,7 +115,7 @@ def run_stage(
         reader = second
     elif stage is Stage.TIE_BREAKER:
         wanted = needs_tie_breaker(first, load_readings(config, mechanism, Stage.SECOND))
-        reader = readers.tie_breaker
+        reader = third
     else:
         decisions = load_decisions(config, mechanism)
         wanted = [k for k, d in decisions.items() if d.outcome == "COUNTED"]

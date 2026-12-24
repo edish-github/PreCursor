@@ -21,14 +21,18 @@ statistics:
 reader:
   # Limits measured on 2026-12-24 from the provider's own error messages.
   screen: {model: gemini-3.5-flash-lite, thinking: null, batch_size: 25, per_minute: 13}
-  second: {model: gemini-3.7-flash, thinking: low, batch_size: 25, per_minute: 4}
-  tie_breaker: {model: gemini-3.8-flash, thinking: low, batch_size: 25, per_minute: 4}
+  second: {model: gemini-3.7-flash, thinking: low, batch_size: 50, per_minute: 4}
+  tie_breaker: {model: gemini-3.8-flash, thinking: low, batch_size: 50, per_minute: 4}
   detail: {model: gemini-3.6-flash, thinking: low, batch_size: 12, per_minute: 4}
   # The benchmark swaps the two everyday readers, so its first pass has a daily limit of its own.
   benchmark_screen: {model: gemini-3.1-flash-lite, thinking: null, batch_size: 25, per_minute: 13}
   benchmark_second: {model: gemini-3.5-flash-lite, thinking: null, batch_size: 25, per_minute: 13}
+  # Each of these models allows 20 requests a day, too few for all twelve cases. The two cases with
+  # the most to settle use the everyday tie-breaker instead.
+  benchmark_tie_breaker: {model: gemini-4-hydrogen, thinking: low, batch_size: 50, per_minute: 4}
+  benchmark_shared_tie_breaker: [bench-pe25008, bench-pe25009]
   # Reads the reports behind watched problems, as an opinion shown beside a person's own reading.
   watched: {model: gemini-3.1-flash-lite, thinking: null, batch_size: 25, per_minute: 13}
-  timeout_seconds: 120
+  timeout_seconds: 300
   reject_sample: 1000               # complaints the filter skipped, read to measure its miss rate
   negative_audit: 300               # complaints the first reader said no to, given to the second

@@ -54,6 +54,8 @@ class Reader(Strict):
     detail: ReaderModel
     benchmark_screen: ReaderModel
     benchmark_second: ReaderModel
+    benchmark_tie_breaker: ReaderModel
+    benchmark_shared_tie_breaker: tuple[str, ...]
     watched: ReaderModel
     timeout_seconds: float
     reject_sample: int

@@ -10,14 +10,15 @@ import json
 import re
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import pytest
 
-from precursor.config import Config
+from precursor.config import Config, load_config
 from precursor.corpus import by_key, default_masker, mask
 from precursor.quotes import Span
-from precursor.reader import attack, detail, screen
+from precursor.reader import attack, detail, run, screen
 from precursor.reader.client import (
     ArtifactStore,
     MissingReplyError,
@@ -298,3 +299,34 @@ def test_skipped_complaints_are_asked_again(
     summary = read(config, client, reader, MECHANISM, complaints, Stage.SCREEN, lambda _: None)
     assert [r.user.count("<complaint n=") for r in client.sent] == [4, 2]
     assert summary["unread"] == 0
+
+
+def test_one_model_settles_every_tie_in_a_case(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two models share the benchmark's ties, but never within one case."""
+    config = load_config()
+    mechanisms = load_mechanisms()
+    asked: dict[str, str] = {}
+
+    def note(_: Any, __: Any, reader: Any, mechanism: Any, *___: Any) -> dict[str, Any]:
+        asked[mechanism.id] = reader.model
+        return {}
+
+    monkeypatch.setattr(run, "candidates", lambda *_: [])
+    monkeypatch.setattr(run, "load_readings", lambda *_: {"one": None})
+    monkeypatch.setattr(run, "needs_tie_breaker", lambda *_: [])
+    monkeypatch.setattr(run, "read", note)
+    for mechanism in mechanisms.values():
+        run.run_stage(config, None, mechanism, run.Stage.TIE_BREAKER, print)  # type: ignore[arg-type]
+
+    readers = config.reader
+    shared = set(readers.benchmark_shared_tie_breaker)
+    benchmark = {m.id for m in mechanisms.values() if m.is_benchmark}
+    assert shared < benchmark
+    for name, model in asked.items():
+        own = name in benchmark - shared
+        assert model == (readers.benchmark_tie_breaker if own else readers.tie_breaker).model
+    # The third reader must not be one that already read the complaint.
+    assert readers.benchmark_tie_breaker.model not in {
+        readers.benchmark_screen.model,
+        readers.benchmark_second.model,
+    }
