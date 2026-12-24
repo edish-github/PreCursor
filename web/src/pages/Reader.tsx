@@ -4,6 +4,9 @@ import { Count, car, count, month, plural } from "../text";
 import { Bar, Marked, Problem, Waiting, useTitle } from "../ui";
 
 type Share = { hits: number; total: number; share: number | null };
+type Rate = { value: number | null; low: number | null; high: number | null };
+type Method = { precision: Rate; recall: Rate };
+type Labels = { labelled_by: string; labelled: number; unsure: number; methods: Record<string, Method> };
 type Trust = {
   example: { key: string; sent: string } | null;
   read: Record<string, number>;
@@ -12,6 +15,7 @@ type Trust = {
   agreement: Share;
   filter_miss_rate: Share;
   first_reader_miss_rate: Share;
+  labels: Labels | null;
   attack_test: { passed?: number; total?: number } | null;
   models: { model: string; requests: number }[];
 };
@@ -97,6 +101,14 @@ export function Reader() {
               <dd>
                 <p>{missed(t)}</p>
               </dd>
+              {t.labels ? (
+                <>
+                  <dt>How often it's right</dt>
+                  <dd>
+                    <p>{accuracy(t.labels)}</p>
+                  </dd>
+                </>
+              ) : null}
               <dt>Every car is treated alike</dt>
               <dd>
                 <p>
@@ -122,6 +134,20 @@ export function Reader() {
       </main>
     </div>
   );
+}
+
+/** Says who labelled, and never calls an AI's labels the truth. */
+function accuracy({ labelled_by, labelled, unsure, methods }: Labels) {
+  const ours = methods["final decision"];
+  const words = methods.keywords;
+  if (ours?.precision.value == null || ours.recall.value == null) return "The labelled sample is too small to say.";
+  const of100 = (r: Rate) => `about ${Math.round((r.value ?? 0) * 100)} of every 100`;
+  const range = (r: Rate) => `${Math.round((r.low ?? 0) * 100)} to ${Math.round((r.high ?? 0) * 100)}`;
+  return `${labelled_by} labelled ${labelled + unsure} complaints without seeing these answers, and couldn't settle ${count(unsure)}. It agreed with ${of100(ours.precision)} reports counted here (likely range ${range(ours.precision)}). The readers found ${of100(ours.recall)} it said yes to (${range(ours.recall)}).${
+    words?.precision.value != null && words.recall.value != null
+      ? ` A plain keyword search is right for ${of100(words.precision)} and finds ${of100(words.recall)}.`
+      : ""
+  }${labelled_by.includes(" AI ") ? " This is one AI checking another. No person has labelled these." : ""}`;
 }
 
 function missed(t: Trust) {

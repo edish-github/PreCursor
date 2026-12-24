@@ -15,6 +15,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import numpy as np
@@ -33,13 +34,14 @@ from precursor.context import PublicEvent, compare_with_peers, known_events, mea
 from precursor.corpus import STUDY, by_key, connect, default_masker, mask, matching, scope_params
 from precursor.dossier import SignalFacts, statements
 from precursor.filings import load_filing
+from precursor.labels import Drawn, folder, score
 from precursor.ledger.build import build_ledger
 from precursor.masking import redact
 from precursor.quotes import Span
 from precursor.reader import screen
 from precursor.reader.client import ArtifactStore, Reply, Request, artifact_store
 from precursor.reader.detail import Detail, Mark
-from precursor.reader.run import Stage, _write, readings_path
+from precursor.reader.run import Stage, _write, load_readings, readings_path
 from precursor.release.build import build_release
 from precursor.release.lookahead import Pairs, compare
 from precursor.release.search import build_search, search_folder
@@ -97,6 +99,20 @@ def write_answers(config: Config) -> None:
         _write(readings_path(config, MECHANISM, stage), wanted)
 
 
+def label(config: Config) -> None:
+    """The same hand-written answers as labels, with the owner's denial left unsettled."""
+    target = folder(config, MECHANISM)
+    target.mkdir(parents=True)
+    keys = sorted(load_readings(config, MECHANISM, Stage.SCREEN))
+    drawn = [Drawn(n, k, "LIKELY", 1.0) for n, k in enumerate(keys, 1)]
+    (target / "drawn.json").write_text(json.dumps([d.__dict__ for d in drawn]))
+    answer = {**dict.fromkeys(QUOTES, "yes"), **dict.fromkeys(NOT_REPORTED, "no")}
+    answer["10480814"] = "unsure"
+    lines = [f"{d.number},{answer[d.key.split('|')[0]]},\n" for d in drawn]
+    (target / "answers.csv").write_text("number,answer,reason\n" + "".join(lines))
+    (target / "answers.json").write_text(json.dumps({"labelled_by": "The test's author"}))
+
+
 @pytest.fixture(scope="module")
 def released(tmp_path_factory: pytest.TempPathFactory) -> Config:
     from precursor.config import load_config
@@ -112,6 +128,7 @@ def released(tmp_path_factory: pytest.TempPathFactory) -> Config:
     build_ledger(config)
     write_answers(config)
     run_stats(config, MECHANISM)
+    label(config)
     build_release(config, [MECHANISM])
     build_search(config)
     return config
@@ -559,6 +576,15 @@ def test_the_trust_page_has_its_numbers(api: TestClient) -> None:
     years = {y["year"]: y for y in trust["selected_by_year"]}  # type: ignore[attr-defined]
     assert years[2006]["complaints"] == 5
     assert years[2006]["selected"] == 4  # 10169851 never mentions a key or ignition
+
+
+def test_labels_are_scored_and_say_who_made_them(released: Config, api: TestClient) -> None:
+    labels: Any = get(api, f"/trust?mechanism={MECHANISM.id}")["labels"]
+    assert labels["labelled_by"] == "The test's author"
+    assert (labels["labelled"], labels["unsure"]) == (len(QUOTES) + len(NOT_REPORTED) - 1, 1)
+    final = labels["methods"]["final decision"]
+    assert (final["precision"]["value"], final["recall"]["value"]) == (1.0, 1.0)
+    assert score(released, load_mechanisms()["wet-weather-shutoff"]) is None  # nobody labelled it
 
 
 def test_placebo_words_go_through_the_same_test(released: Config, api: TestClient) -> None:

@@ -145,6 +145,8 @@ def _workspace(config: Config) -> Iterator[Config]:
         (root / "work").mkdir()
         for shared in ("artifacts", "objects", "snapshots.jsonl", "work/ledger.duckdb"):
             (root / shared).symlink_to(config.data / shared)
+        if (config.data / "labels").exists():
+            (root / "labels").symlink_to(config.data / "labels")
         plans = config.data / "work" / "plans"
         if plans.exists():
             shutil.copytree(plans, root / "work" / "plans")

@@ -1,4 +1,4 @@
-"""People label complaints without seeing the AI's answer, and we score every method against them.
+"""Complaints labelled without seeing the readers' answers, and every method scored against them.
 
 Three groups are drawn, because a plain random sample would hold almost no true reports. Each
 complaint is weighted by how many it stands for, so the estimates describe all candidates.
@@ -38,7 +38,7 @@ def folder(config: Config, mechanism: Mechanism) -> Path:
 
 
 def write_sheet(config: Config, mechanism: Mechanism) -> Path:
-    """The sheet people fill in, and a separate file saying which group each row came from."""
+    """The sheet to fill in, and a separate file saying which group each row came from."""
     first = load_readings(config, mechanism, Stage.SCREEN)
     with connect(config) as con:
         words = keyword_matches(con, mechanism)
@@ -92,8 +92,15 @@ def read_answers(path: Path) -> dict[int, bool | None]:
     return found
 
 
-def score(config: Config, mechanism: Mechanism, people: Sequence[Path], settled: Path) -> Any:
-    """Agreement between people, then each method against the settled answers."""
+def score(config: Config, mechanism: Mechanism, people: Sequence[Path] = ()) -> Any:
+    """Each method against the settled answers, and agreement when two people labelled alone.
+
+    None until somebody has labelled. Who did is stored beside the answers and always returned.
+    """
+    settled = folder(config, mechanism) / "answers.csv"
+    if not settled.exists():
+        return None
+    who = json.loads(settled.with_suffix(".json").read_text())
     drawn = [Drawn(**d) for d in json.loads(
         (folder(config, mechanism) / "drawn.json").read_text())]  # fmt: skip
     truth = read_answers(settled)
@@ -112,6 +119,7 @@ def score(config: Config, mechanism: Mechanism, people: Sequence[Path], settled:
         "final decision": {d.number: decisions[d.key].outcome == "COUNTED" for d in rows},
     }
     return {
+        "labelled_by": who["labelled_by"],
         "labelled": len(rows),
         "unsure": sum(v is None for v in truth.values()),
         "people": agreement(*(read_answers(p) for p in people)) if len(people) == 2 else None,

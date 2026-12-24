@@ -9,6 +9,7 @@ from typing import Any
 from scipy.stats import beta
 
 from precursor.config import Config
+from precursor.labels import score
 from precursor.reader import attack
 from precursor.reader.client import artifact_store, parse_reply
 from precursor.reader.decide import needs_second
@@ -55,6 +56,7 @@ def measure(config: Config, mechanism: Mechanism) -> dict[str, Any]:
         "first_reader_miss_rate": _yes_share(stages[Stage.AUDIT]),
         "quotes": _quotes(readings, described),
         "models": _models(config, readings, described),
+        "labels": score(config, mechanism),
         "attack_test": json.loads(attacks.read_text()) if attacks.exists() else None,
     }
 

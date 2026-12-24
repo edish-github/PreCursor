@@ -182,12 +182,12 @@ def label_sheet(mechanism_id: str) -> None:
 
 
 @app.command()
-def score_labels(mechanism_id: str, settled: Path, person: list[Path]) -> None:
-    """Score keywords and each AI step against people's answers."""
+def score_labels(mechanism_id: str, person: list[Path] | None = None) -> None:
+    """Score keywords and each AI step against the labels in answers.csv."""
     config = load_config()
     mechanism = load_mechanisms()[mechanism_id]
     with record_run(config, "score_labels", mechanism=mechanism_id) as run:
-        run["metrics"] = score(config, mechanism, person, settled)
+        run["metrics"] = score(config, mechanism, person or [])
         typer.echo(json.dumps(run["metrics"], indent=1))
 
 
