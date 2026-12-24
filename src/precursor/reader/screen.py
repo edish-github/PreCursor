@@ -78,7 +78,7 @@ def schema() -> dict[str, Any]:
 def system_prompt(mechanism: Mechanism) -> str:
     condition = "the circumstances"
     if mechanism.condition:
-        node = load_taxonomy().axes["CONDITION"].nodes[mechanism.condition]
+        node = load_taxonomy(mechanism.taxonomy).axes["CONDITION"].nodes[mechanism.condition]
         condition = f"this circumstance: {node.definition.rstrip('.')}"
     return (
         (ROOT / "prompts" / f"{PROMPT_VERSION}.md")

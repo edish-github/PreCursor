@@ -12,6 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from precursor.config import ROOT
 
+LATEST_TAXONOMY = "1.1.0"
+
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -64,6 +66,7 @@ class Mechanism(Strict):
     fixed_on: date
     author: str
     origin: str
+    taxonomy: str = "1.0.0"
     function: str
     mode: str
     condition: str | None
@@ -81,7 +84,7 @@ class Mechanism(Strict):
 
     @model_validator(mode="after")
     def nodes_exist(self) -> Mechanism:
-        taxonomy = load_taxonomy()
+        taxonomy = load_taxonomy(self.taxonomy)
         for axis, node in (
             ("FUNCTION", self.function),
             ("MODE", self.mode),

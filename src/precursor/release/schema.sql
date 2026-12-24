@@ -48,7 +48,7 @@ CREATE TABLE document(
   number TEXT PRIMARY KEY, manufacturer TEXT, visible_from TEXT, affected INTEGER, defect TEXT,
   consequence TEXT, remedy TEXT, text_sha256 TEXT) WITHOUT ROWID;
 CREATE TABLE filing(
-  number TEXT PRIMARY KEY, title TEXT, recall TEXT, written TEXT, visible_from TEXT, url TEXT,
+  number TEXT PRIMARY KEY, kind TEXT, title TEXT, written TEXT, visible_from TEXT, url TEXT,
   note TEXT, pages TEXT, text_sha256 TEXT, file_sha256 TEXT) WITHOUT ROWID;
 CREATE TABLE taxonomy(
   axis TEXT, node TEXT, definition TEXT, covers TEXT, leaves_out TEXT, PRIMARY KEY(axis, node));

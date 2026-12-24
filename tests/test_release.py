@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -21,7 +22,7 @@ from conftest import register
 from precursor.api.app import create_app
 from precursor.api.evidence import segments
 from precursor.bench import _compare, _months_ahead
-from precursor.chains import explained_links, load_join, reported_links, reports_both
+from precursor.chains import explained_links, for_vehicle, load_join, reported_links, reports_both
 from precursor.config import Config
 from precursor.context import PublicEvent, compare_with_peers, known_events, measure_publicity
 from precursor.corpus import by_key, connect, default_masker, mask, matching, scope_params
@@ -370,8 +371,20 @@ def test_an_altered_explanation_quote_stops_the_build(released: Config) -> None:
     con.execute("INSERT INTO recall VALUES ('14V047000', DATE '2014-02-11', 'other', 'words')")
     with pytest.raises(ValueError, match="not in recall"):
         explained_links(released, con, MECHANISM.id)
-    with pytest.raises(ValueError, match="0 times"):
+    with pytest.raises(ValueError, match="not in 14V047"):
         load_filing(released, "14V047-PART573-2014-02-07").find("airbags will not deploy")
+
+
+def test_a_bulletin_is_about_the_vehicles_it_names(released: Config) -> None:
+    with connect(released) as con:
+        links = explained_links(released, con, "wet-weather-shutoff")
+    cross = Cohort("TOYOTA", "COROLLA CROSS", 2021, 2023)
+    for cohort, own in ((cross, True), (Cohort("TOYOTA", "RAV4", 2022, 2024), False),
+                        (replace(cross, first_year=2024, last_year=2026), False)):  # fmt: skip
+        (link,) = for_vehicle(links, cohort, set())
+        assert link.document is not None
+        assert link.document.covers_vehicle is own
+        assert link.document.quote.endswith("Intermittent No Restart During Wiper Operation")
 
 
 # Past views ---------------------------------------------------------------------------------

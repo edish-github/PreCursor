@@ -34,7 +34,7 @@ from precursor.reader.run import Stage, load_decisions, load_details, load_readi
 from precursor.recognition import RecallMatch, load_matches
 from precursor.release.trust import measure
 from precursor.runs import code_version
-from precursor.signatures import Mechanism, load_taxonomy
+from precursor.signatures import LATEST_TAXONOMY, Mechanism, load_taxonomy
 from precursor.stats.panel import Cohort
 from precursor.stats.run import stats_path
 
@@ -281,7 +281,7 @@ class _Builder:
         links = reported_links(
             self.mechanism.function, described, self.config.statistics.min_incidents
         )
-        links += for_vehicle(self.explained, {m.campaign for m in matches})
+        links += for_vehicle(self.explained, cohort, {m.campaign for m in matches})
         _insert(
             self.out,
             "link",
@@ -592,7 +592,7 @@ def _filings(config: Config, out: sqlite3.Connection) -> None:
         x = filing.listed
         pages = json.dumps([redact(p) for p in filing.pages], ensure_ascii=False)
         row = (
-            name, x.title, x.recall, x.written.isoformat(), _day(x.visible_from), x.url,
+            name, x.kind, x.title, x.written.isoformat(), _day(x.visible_from), x.url,
             x.note, pages, x.text_sha256, x.file_sha256,
         )  # fmt: skip
         _insert(out, "filing", [row])
@@ -600,7 +600,7 @@ def _filings(config: Config, out: sqlite3.Connection) -> None:
 
 def _definitions(out: sqlite3.Connection) -> None:
     """Categories and studied mechanisms, indexed so plain words can find them."""
-    for axis, content in load_taxonomy().axes.items():
+    for axis, content in load_taxonomy(LATEST_TAXONOMY).axes.items():
         for node, entry in content.nodes.items():
             row = (axis, node, entry.definition, entry.includes, entry.excludes)
             _insert(out, "taxonomy", [row])
@@ -657,7 +657,7 @@ def _meta(config: Config, out: sqlite3.Connection) -> None:
         "config_sha256": config.digest,
         "settings": config.statistics.model_dump(mode="json"),
         "snapshots": snapshots,
-        "taxonomy": "1.0.0",
+        "taxonomy": LATEST_TAXONOMY,
         "replay_mode": "RECONSTRUCTED",
     }
     _insert(out, "meta", [(k, json.dumps(v)) for k, v in values.items()])

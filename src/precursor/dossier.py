@@ -168,7 +168,7 @@ def _against(f: SignalFacts) -> Iterator[Sentence]:
         "the same failure in similar vehicles": _similar_vehicles,
         "reports that followed publicity": _after_publicity,
         "links with too little support": _thin_links,
-        "earlier recalls": _already_public,
+        "earlier recalls or repair bulletins": _already_public,
     }
     empty = []
     for name, check in checks.items():
@@ -282,7 +282,7 @@ def _thin_links(f: SignalFacts) -> Iterator[Sentence]:
         by_document.setdefault(replace(document, quote=""), []).append(LABELS[target])
     for document, targets in by_document.items():
         recall = document.kind == "RECALL_RECORD"
-        source = f"recall {document.number}" if recall else "a manufacturer's letter to NHTSA"
+        source = f"recall {document.number}" if recall else document.title
         if not document.covers_vehicle:
             source += " about other vehicles"
         yield (
@@ -306,6 +306,14 @@ def _already_public(f: SignalFacts) -> Iterator[Sentence]:
             f"This failure was already public when we flagged it: recall {_join(list(f.known))}.",
             [{"type": "recall", "id": k} for k in f.known],
         )
+    documents = {x.document.number: x.document for x in f.links if x.document}
+    for document in documents.values():
+        if document.kind == "SERVICE_BULLETIN" and document.covers_vehicle:
+            yield (
+                f"The maker already described this failure to dealers in {document.title}. A"
+                " bulletin is repair advice for dealers, not a recall.",
+                [{"type": "filing", "id": document.number}],
+            )
 
 
 def _limits(f: SignalFacts) -> Iterator[Sentence]:
