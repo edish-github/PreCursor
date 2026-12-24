@@ -2,6 +2,8 @@
 
 Precursor finds overlooked vehicle-safety problems in public NHTSA complaints and shows an analyst the evidence.
 
+**Try it: [precursor-two.vercel.app](https://precursor-two.vercel.app)**
+
 Drivers write to NHTSA in their own words. NHTSA files each complaint by component, so one failure can be spread across several parts of the car, and one component holds many different failures. Precursor searches what owners wrote instead. Ask "headlights go out at night" and it compares every car with complaints since January 2023, names the ones that stand out, and opens the reports behind them.
 
 ![Six cars stand out when asked about headlights going out at night](docs/images/ask.jpg)
