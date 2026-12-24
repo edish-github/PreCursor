@@ -41,3 +41,8 @@ key-contact-shutoff:
     target: PROPULSION
     recall: 14V438000
     quote: the driver may accidentally hit the ignition key with their knee, unintentionally knocking the key out of the run position, turning off the engine
+wet-weather-shutoff:
+  - source: VISIBILITY_LIGHTING
+    target: PROPULSION
+    filing: T-SB-0020-23
+    quote: Stop and Start System - Intermittent No Restart During Wiper Operation

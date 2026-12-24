@@ -15,9 +15,10 @@ import duckdb
 import yaml
 
 from precursor.config import ROOT, Config
-from precursor.filings import load_filing
+from precursor.filings import listed_filings, load_filing
 from precursor.reader.detail import NONE, Detail
 from precursor.signatures import load_taxonomy
+from precursor.stats.panel import Cohort
 
 
 @dataclass(frozen=True)
@@ -29,8 +30,8 @@ class Document:
     page: int | None = None
     start: int | None = None
     stop: int | None = None
-    recall: str = ""  # the recall this document belongs to
-    covers_vehicle: bool = False  # whether that recall covers the signal's own vehicle
+    title: str = ""
+    covers_vehicle: bool = False  # whether the document is about the signal's own vehicle
 
 
 @dataclass(frozen=True)
@@ -107,8 +108,8 @@ def explained_links(
             filing = load_filing(config, entry["filing"])
             page, start, stop = filing.find(entry["quote"])
             document = Document(
-                "PART_573_LETTER", filing.id, filing.listed.visible_from, entry["quote"],
-                page, start, stop, filing.listed.recall,
+                filing.listed.kind, filing.id, filing.listed.visible_from, entry["quote"],
+                page, start, stop, filing.listed.title,
             )  # fmt: skip
         else:
             document = _recall_quote(con, entry["recall"], entry["quote"])
@@ -120,10 +121,18 @@ def explained_links(
     return links
 
 
-def for_vehicle(links: Iterable[Link], recalls: Collection[str]) -> list[Link]:
-    """The same links, marking the documents that are about the vehicle these recalls cover."""
+def for_vehicle(links: Iterable[Link], cohort: Cohort, recalls: Collection[str]) -> list[Link]:
+    """The same links, marking documents about this cohort: its own recalls, and filings on it."""
+    about = set(recalls) | {
+        name
+        for name, listed in listed_filings().items()
+        for v in listed.covers
+        if (v.make, v.family) == (cohort.make, cohort.family)
+        and v.model_years[0] <= cohort.last_year
+        and cohort.first_year <= v.model_years[1]
+    }
     return [
-        replace(x, document=replace(x.document, covers_vehicle=x.document.recall in recalls))
+        replace(x, document=replace(x.document, covers_vehicle=x.document.number in about))
         if x.document else x
         for x in links
     ]  # fmt: skip
@@ -137,4 +146,4 @@ def _recall_quote(con: duckdb.DuckDBPyConnection, campaign: str, quote: str) -> 
     ).fetchone()
     if row is None or not row[1]:
         raise ValueError(f"the explanation quote is not in recall {campaign}")
-    return Document("RECALL_RECORD", campaign, row[0], quote, recall=campaign)
+    return Document("RECALL_RECORD", campaign, row[0], quote, title=f"Recall {campaign}")

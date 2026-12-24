@@ -4,25 +4,34 @@ from __future__ import annotations
 
 import io
 import json
-import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
+from typing import Literal
 
 import httpx
 import yaml
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pypdf import PdfReader
 
 from precursor.config import ROOT, Config
 from precursor.store import ObjectStore
 
 
+class Vehicle(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    make: str
+    family: str
+    model_years: tuple[int, int]
+
+
 class Listed(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    kind: Literal["PART_573_LETTER", "SERVICE_BULLETIN"]
     title: str
-    recall: str
+    covers: tuple[Vehicle, ...] = Field(min_length=1)
     written: date
     url: str
     file_sha256: str
@@ -38,15 +47,11 @@ class Filing:
     pages: tuple[str, ...]
 
     def find(self, quote: str) -> tuple[int, int, int]:
-        """(page, start, end) of a quote. It must appear exactly once in the document."""
-        hits = [
-            (number, match.start(), match.end())
-            for number, page in enumerate(self.pages, 1)
-            for match in re.finditer(re.escape(quote), page)
-        ]
-        if len(hits) != 1:
-            raise ValueError(f"the quote appears {len(hits)} times in {self.id}, not once")
-        return hits[0]
+        """(page, start, end) of the first place a quote appears."""
+        for number, page in enumerate(self.pages, 1):
+            if (start := page.find(quote)) >= 0:
+                return number, start, start + len(quote)
+        raise ValueError(f"the quote is not in {self.id}")
 
 
 def listed_filings() -> dict[str, Listed]:

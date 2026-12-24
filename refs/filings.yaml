@@ -3,8 +3,11 @@
 version: 1
 filings:
   14V047-PART573-2014-02-07:
+    kind: PART_573_LETTER
     title: GM's Part 573 letter to NHTSA, 7 February 2014
-    recall: 14V047000
+    covers:
+      - {make: CHEVROLET, family: COBALT, model_years: [2005, 2007]}
+      - {make: PONTIAC, family: G5, model_years: [2007, 2007]}
     written: 2014-02-07
     url: https://static.nhtsa.gov/odi/rcl/2014/RCDNN-14V047-1347P.pdf
     file_sha256: 5d3f46b5e104bf0da445de31798a080c75bc157b5958973856a4ae42fc7dbd1a
@@ -13,3 +16,14 @@ filings:
     # record instead.
     visible_from: null
     note: Text comes from the scan's own text layer, so a few letters are misread.
+  T-SB-0020-23:
+    kind: SERVICE_BULLETIN
+    title: Toyota service bulletin T-SB-0020-23, 27 April 2023
+    covers:
+      - {make: TOYOTA, family: COROLLA CROSS, model_years: [2022, 2023]}
+    written: 2023-04-27
+    url: https://static.nhtsa.gov/odi/tsbs/2023/MC-10236213-9999.pdf
+    file_sha256: 1edb075ec5875ce6ef411256358944b76ff8f66a1f8296d093dd226cdee81af3
+    text_sha256: 30d6fc584573c48845c260e1c811c1fff1f70b6c69558b5acf435736b2067a51
+    visible_from: null
+    note: A bulletin tells dealers how to repair a known fault. It is not a recall.

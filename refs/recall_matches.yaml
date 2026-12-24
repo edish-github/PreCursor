@@ -25,3 +25,13 @@ key-contact-shutoff:
     14V171000: the key can be removed from the ignition when the ignition is not in the "Off" position.
     14V490000: it may be possible for the key to be removed from the ignition when the ignition is not in the "Off" position.
     14V567000: the ignition key (FOBIK) may not return to the "ON" position after being rotated to the "START" position
+# Listed 2026-12-24 from the 29 recalls since June 2022 whose text mentions water, rain or wipers
+# together with a stall or loss of power. Trucks, buses, motorhomes and motorcycles are left out.
+wet-weather-shutoff:
+  matches:
+    22V771000: The high voltage battery pack enclosure may not be properly sealed, allowing water to enter the pack.
+    22V955000: Water might accumulate in the spare tire wheel well and damage the fuel pump control unit, which could cause an engine stall while driving.
+    24V302000: The high voltage battery housing may not have been sealed properly, allowing water to enter the battery.
+  rejected:   # water damage, but a different failure
+    25V453000: Water may damage the electrical connectors between the engine bay and front bumper cable harnesses.
+    26V621000: Water may enter the electric power steering wiring harness, which can disable power steering assist.
