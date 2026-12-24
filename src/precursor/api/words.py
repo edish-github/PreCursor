@@ -171,6 +171,61 @@ def router(store: Store, folder: Path) -> APIRouter:
     return api
 
 
+WATCH_NOTES = [
+    "Counts are complaints that use the words, not confirmed reports.",
+    "A flag means owners report this more often than for other vehicles. No defect has been"
+    " established.",
+    "No official record listed means none was found using these words. Read the vehicle's full"
+    " official record before concluding anything.",
+]
+
+
+def watchlist_router(folder: Path) -> APIRouter:
+    api = APIRouter(prefix="/watchlist")
+
+    @lru_cache(maxsize=1)
+    def stored() -> dict[str, Any]:
+        try:
+            found: dict[str, Any] = json.loads((folder / "watchlist.json").read_text())
+        except FileNotFoundError:
+            raise HTTPException(404, "The watchlist has not been built.") from None
+        return found
+
+    @api.get("")
+    def watchlist(
+        pattern: Annotated[str | None, Query(max_length=60)] = None,
+        make: Annotated[str | None, Query(max_length=60)] = None,
+        official: Annotated[bool | None, Query(description="Has a matching record")] = None,
+        limit: Limit = 20,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
+        """Vehicles that stand out today for a fixed list of failures."""
+        items = [
+            i for i in stored()["items"]
+            if (pattern is None or i["pattern"] == pattern)
+            and (make is None or i["make"] == make.upper())
+            and (official is None or bool(i["official"]) == official)
+        ]  # fmt: skip
+        about = {k: v for k, v in stored().items() if k not in ("items", "look_ahead")}
+        return about | {
+            "basis": "WORDS_ONLY",
+            "claim_scope": "EXPLORATORY",
+            "notes": WATCH_NOTES,
+            "total": len(items),
+            "items": items[offset : offset + limit],
+        }
+
+    @api.get("/look-ahead")
+    def look_ahead() -> dict[str, Any]:
+        """Whether official action followed more often for flagged vehicles, and its limits."""
+        found: dict[str, Any] | None = stored()["look_ahead"]
+        if found is None:
+            raise HTTPException(404, "The look-ahead check has not been run.")
+        return found
+
+    return api
+
+
 def official_router(folder: Path) -> APIRouter:
     api = APIRouter(prefix="/vehicles")
 

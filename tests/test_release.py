@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import sqlite3
 from collections.abc import Iterator
 from dataclasses import replace
@@ -16,13 +17,14 @@ from datetime import date
 from pathlib import Path
 
 import duckdb
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
 from conftest import FIXTURES, register
 from precursor.api.app import create_app
 from precursor.api.evidence import segments
-from precursor.api.words import as_query, mark
+from precursor.api.words import mark
 from precursor.bench import _compare, _months_ahead
 from precursor.chains import explained_links, for_vehicle, load_join, reported_links, reports_both
 from precursor.config import Config
@@ -38,14 +40,17 @@ from precursor.reader.client import ArtifactStore, Reply, Request, artifact_stor
 from precursor.reader.detail import Detail, Mark
 from precursor.reader.run import Stage, _write, readings_path
 from precursor.release.build import build_release
-from precursor.release.search import build_search
+from precursor.release.lookahead import Pairs, compare
+from precursor.release.search import build_search, search_folder
 from precursor.release.trust import exact_interval
+from precursor.release.watchlist import build_watchlist, correct_together, load_watchlist
 from precursor.signatures import load_mechanisms
 from precursor.stats.panel import Cohort
 from precursor.stats.placebo import placebo_words
 from precursor.stats.recheck import recheck
 from precursor.stats.run import run_stats, stats_path
 from precursor.verify import content_digest
+from precursor.words import Window, as_query
 
 MECHANISM = load_mechanisms()["key-contact-shutoff"]
 JEEP = "key-contact-shutoff--jeep-grand-cherokee"
@@ -621,7 +626,7 @@ def test_a_word_test_counts_what_a_plain_search_counts(released: Config, api: Te
 
 def test_word_test_text_shows_the_words_that_matched() -> None:
     text = json.loads((FIXTURES / "14V047-PART573-2014-02-07.json").read_text())[0]
-    pieces = mark(text, as_query(["recall,recalls"]))
+    pieces = mark(text, as_query([["recall", "recalls"]]))
     assert "".join(p["text"] for p in pieces) == text
     marked = [p["text"].lower() for p in pieces if p["marks"]]
     assert marked and all(m.startswith("recall") for m in marked)
@@ -665,3 +670,50 @@ def test_official_records_come_with_a_vehicle(api: TestClient) -> None:
     assert [i["day"] for i in items] == sorted(i["day"] for i in items)
     where["first_year"] = where["last_year"] = 1995
     assert api.get("/api/v1/vehicles/official", params=where).json()["items"] == []
+
+
+def test_the_watchlist_shows_the_counts_a_word_test_gives(
+    released: Config, api: TestClient, tmp_path: Path
+) -> None:
+    """The fixtures hold only old complaints, so the fixed patterns run on the older window here."""
+    folder = search_folder(released)
+    copied = tmp_path / "search"
+    shutil.copytree(folder, copied)
+    listed = load_watchlist().model_copy(update={"window": "past"})
+    build_watchlist(released, copied, listed)
+    stored = json.loads((copied / "watchlist.json").read_text())
+    assert stored["look_ahead"] is None
+    assert {p["id"] for p in stored["patterns"]} == {p.id for p in listed.patterns}
+    assert len(stored["placebo"]["words"]) == 20
+    for pattern in stored["patterns"]:
+        group = [",".join(g) for g in pattern["groups"]]
+        test = api.get("/api/v1/word-tests", params={"window": "past", "group": group}).json()
+        assert test["matched"] == pattern["matched"]
+        reports = {(v["make"], v["family"], v["first_year"], v["last_year"]): v["reports"]
+                   for v in test["vehicles"]}  # fmt: skip
+        for i in (i for i in stored["items"] if i["pattern"] == pattern["id"]):
+            key = (i["make"], i["family"], i["first_year"], i["last_year"])
+            assert reports.get(key, i["reports"]) == i["reports"]
+
+
+def test_the_watchlist_carries_its_warnings(api: TestClient) -> None:
+    reply = api.get("/api/v1/watchlist").json()
+    assert reply["basis"] == "WORDS_ONLY" and len(reply["notes"]) == 3
+    assert api.get("/api/v1/watchlist/look-ahead").status_code == 404
+
+
+def test_the_look_ahead_odds_ratio_by_hand() -> None:
+    """Two groups of similar vehicles, with made-up counts chosen so the sums are easy."""
+    rows = []
+    # stratum, flagged, followed, pairs
+    first = [(0, 1, 1, 4), (0, 1, 0, 6), (0, 0, 1, 2), (0, 0, 0, 8)]
+    second = [(1, 1, 1, 3), (1, 1, 0, 7), (1, 0, 1, 1), (1, 0, 0, 9)]
+    for stratum, flagged, after, n in first + second:
+        rows += [(stratum, flagged, after)] * n
+    s, f, a = np.array(rows).T
+    pairs = Pairs(np.arange(s.size), s, f == 1, np.arange(s.size), np.zeros(s.size, bool), a == 1)
+    found = compare(pairs)
+    # (4*8 + 3*9) / (6*2 + 7*1), and (10*0.2 + 10*0.1) / 20
+    assert found["odds_ratio"] == round(59 / 19, 2)
+    assert found["similar_share"] == 0.15
+    assert found["interval"][0] < found["odds_ratio"] < found["interval"][1]

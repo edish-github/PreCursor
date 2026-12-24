@@ -59,6 +59,7 @@ def create_app(results_file: Path | None = None, decisions_file: Path | None = N
         search.router(store),
         decisions.router(store, decisions_file),
         words.router(store, results_file.parent / "search"),
+        words.watchlist_router(results_file.parent / "search"),
         words.official_router(results_file.parent / "search"),
     ):
         app.include_router(router, prefix="/api/v1")

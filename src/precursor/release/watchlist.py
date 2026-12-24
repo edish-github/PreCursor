@@ -20,7 +20,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict
 
 from precursor.config import ROOT, Config, Statistics
-from precursor.release.lookahead import look_ahead
+from precursor.release.lookahead import Search, look_ahead
 from precursor.stats.panel import Evidence, Ints, correct, evaluate
 from precursor.stats.placebo import placebo_words
 from precursor.words import Window, as_query, describe, expected, leads
@@ -57,11 +57,10 @@ def load_watchlist() -> Watchlist:
     return Watchlist.model_validate(listed)
 
 
-def build_watchlist(config: Config, folder: Path) -> dict[str, Any]:
-    listed = load_watchlist()
+def build_watchlist(config: Config, folder: Path, listed: Watchlist) -> dict[str, Any]:
     window = Window(folder, listed.window)
-    found = test_together(window, [p.groups for p in listed.patterns], config.statistics)
-    placebo = test_together(window, [[[w.lower()]] for w in placebo_words()], config.statistics)
+    found = correct_together(window, [p.groups for p in listed.patterns], config.statistics)
+    placebo = correct_together(window, [[[w.lower()]] for w in placebo_words()], config.statistics)
     items = []
     with closing(sqlite3.connect(folder / "official.sqlite")) as official:
         for pattern, tested in zip(listed.patterns, found, strict=True):
@@ -75,11 +74,16 @@ def build_watchlist(config: Config, folder: Path) -> dict[str, Any]:
                     "pattern": pattern.id,
                     "recent_reports": int(reports[-1] - reports[-1 - RECENT]),
                     "still_flagged": bool(tested.evidence.corrected[i, -1]),
+                    "title": pattern.title,
                     "official": _official_matches(official, entry, pattern),
                 }
                 items.append(entry)
     # Vehicles still drawing reports, with nothing official that uses these words, come first.
     items.sort(key=lambda e: (bool(e["official"]), -e["recent_reports"], -e["log10_e"]))
+    searches = [
+        Search(p.id, p.official or p.groups, t.evidence)
+        for p, t in zip(listed.patterns, found, strict=True)
+    ]
     result = {
         "version": listed.version,
         "window": listed.window,
@@ -101,14 +105,7 @@ def build_watchlist(config: Config, folder: Path) -> dict[str, Any]:
                 for c in [t.evidence.cohorts[i]]
             ],
         },
-        "look_ahead": look_ahead(
-            window,
-            folder,
-            [
-                (p.official or p.groups, t.evidence)
-                for p, t in zip(listed.patterns, found, strict=True)
-            ],
-        ),
+        "look_ahead": look_ahead(window, folder, searches),
         "items": items,
     }
     (folder / "watchlist.json").write_text(json.dumps(result))
@@ -119,7 +116,7 @@ def build_watchlist(config: Config, folder: Path) -> dict[str, Any]:
     }
 
 
-def test_together(
+def correct_together(
     window: Window, searches: list[list[list[str]]], settings: Statistics
 ) -> list[Tested]:
     """Test each search, then correct across all of them at once."""
