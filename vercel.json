@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
     "src/precursor/api/main.py": {
-      "includeFiles": "data/release/results.sqlite"
+      "includeFiles": "data/release/**"
     }
   }
 }

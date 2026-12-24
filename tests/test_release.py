@@ -19,9 +19,10 @@ import duckdb
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import register
+from conftest import FIXTURES, register
 from precursor.api.app import create_app
 from precursor.api.evidence import segments
+from precursor.api.words import as_query, mark
 from precursor.bench import _compare, _months_ahead
 from precursor.chains import explained_links, for_vehicle, load_join, reported_links, reports_both
 from precursor.config import Config
@@ -37,6 +38,7 @@ from precursor.reader.client import ArtifactStore, Reply, Request, artifact_stor
 from precursor.reader.detail import Detail, Mark
 from precursor.reader.run import Stage, _write, readings_path
 from precursor.release.build import build_release
+from precursor.release.search import build_search
 from precursor.release.trust import exact_interval
 from precursor.signatures import load_mechanisms
 from precursor.stats.panel import Cohort
@@ -95,7 +97,7 @@ def released(tmp_path_factory: pytest.TempPathFactory) -> Config:
 
     config = load_config()
     lowered = config.statistics.model_copy(
-        update={"cohort_min_complaints": 2, "alpha": 0.9, "fdr_q": 1.0}
+        update={"cohort_min_complaints": 2, "alpha": 0.9, "fdr_q": 0.999}
     )
     config = config.model_copy(
         update={"data_dir": tmp_path_factory.mktemp("release"), "statistics": lowered}
@@ -105,6 +107,7 @@ def released(tmp_path_factory: pytest.TempPathFactory) -> Config:
     write_answers(config)
     run_stats(config, MECHANISM)
     build_release(config, [MECHANISM])
+    build_search(config)
     return config
 
 
@@ -585,3 +588,80 @@ def test_flagged_dossiers_name_the_month_they_were_flagged(api: TestClient) -> N
     assert signal["recalled_later"] == "14V438000"
     line = get(api, f"/signals/{JEEP}/dossier")["sections"]["FOR"][1]  # type: ignore[index]
     assert "after correcting for every vehicle" in line["text"]
+
+
+KNEE = {"window": "past", "group": ["knee,knees,leg", "key,keys,ignition"]}
+
+
+def test_a_word_test_counts_what_a_plain_search_counts(released: Config, api: TestClient) -> None:
+    """The packed index must agree with reading every complaint in the ledger."""
+    with connect(released) as con:
+        rows = con.execute(
+            f"""SELECT make, family, model_year, odino, lower(string_agg(text, ' '))
+            FROM incident JOIN narrative USING (incident_key) WHERE {STUDY}
+            GROUP BY ALL""",
+            {"start": date(2003, 1, 1), "stop": date(2014, 2, 9),
+             "first_year": 2003, "last_year": 2011},
+        ).fetchall()  # fmt: skip
+    both = re.compile(r"(?=.*\b(knees?|legs?)\b)(?=.*\b(keys?|ignitions?)\b)", re.S)
+    wanted = {(m, f, y, o) for m, f, y, o, text in rows if both.match(text)}
+    assert len(wanted) > 5
+    found = api.get("/api/v1/word-tests", params=KNEE).json()
+    assert (found["status"], found["basis"]) == ("FOUND", "WORDS_ONLY")
+    assert (found["matched"], found["searched"]) == (len(wanted), len(rows))
+    assert found["caution"]
+    for v in found["vehicles"]:
+        years = range(v["first_year"], v["last_year"] + 1)
+        mine = {o for m, f, y, o in wanted if (m, f) == (v["make"], v["family"]) and y in years}
+        assert v["reports"] == len(mine) == v["timeline"][-1]["reports"]
+        where = {k: v[k] for k in ("make", "family", "first_year", "last_year")}
+        behind = api.get("/api/v1/word-tests/complaints", params=KNEE | where | {"limit": 50})
+        assert {i["odino"] for i in behind.json()["items"]} == mine
+
+
+def test_word_test_text_shows_the_words_that_matched() -> None:
+    text = json.loads((FIXTURES / "14V047-PART573-2014-02-07.json").read_text())[0]
+    pieces = mark(text, as_query(["recall,recalls"]))
+    assert "".join(p["text"] for p in pieces) == text
+    marked = [p["text"].lower() for p in pieces if p["marks"]]
+    assert marked and all(m.startswith("recall") for m in marked)
+
+
+def test_words_that_match_nothing_say_so(api: TestClient) -> None:
+    found = api.get("/api/v1/word-tests", params={"window": "past", "group": "submarine"}).json()
+    assert (found["status"], found["matched"], found["vehicles"]) == ("NO_EVIDENCE", 0, [])
+
+
+@pytest.mark.parametrize(
+    "group", ['"x', "a OR b", "knee*", "", "a,,b", "text:knee", ",".join("abcdefghijkl")]
+)
+def test_a_word_test_accepts_only_plain_words(api: TestClient, group: str) -> None:
+    assert api.get("/api/v1/word-tests", params={"group": group}).status_code == 422
+    assert api.get("/api/v1/word-tests", params={"group": ["knee"] * 5}).status_code == 422
+    assert (
+        api.get("/api/v1/word-tests", params={"window": "../x", "group": "a1"}).status_code == 404
+    )
+
+
+def test_a_sentence_becomes_groups_the_visitor_can_edit(api: TestClient) -> None:
+    def ask(text: str) -> dict[str, list[object]]:
+        reply: dict[str, list[object]] = api.get(
+            "/api/v1/word-tests/words", params={"text": text}
+        ).json()
+        return reply
+
+    first = [g[0] for g in ask("My car shuts off when my knee hits the key")["groups"]]  # type: ignore[index]
+    assert first == ["stall", "knee", "key"]
+    assert ask("the sunroof shattered") == {"groups": [["sunroof"], ["shattered"]], "left_out": []}
+    assert ask("sunroof glass mirror hinge bolt")["left_out"] == ["bolt"]
+    assert ask("my car") == {"groups": [], "left_out": []}
+
+
+def test_official_records_come_with_a_vehicle(api: TestClient) -> None:
+    where = {"make": "Jeep", "family": "Commander", "first_year": 2006, "last_year": 2007}
+    items = api.get("/api/v1/vehicles/official", params=where).json()["items"]
+    numbers = [i["number"] for i in items]
+    assert "PE14017" in numbers and "14V438000" in numbers
+    assert [i["day"] for i in items] == sorted(i["day"] for i in items)
+    where["first_year"] = where["last_year"] = 1995
+    assert api.get("/api/v1/vehicles/official", params=where).json()["items"] == []

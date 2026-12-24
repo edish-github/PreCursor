@@ -402,7 +402,9 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
+    { name = "numpy" },
     { name = "pydantic" },
+    { name = "pyyaml" },
 ]
 
 [package.dev-dependencies]
@@ -417,9 +419,7 @@ dev = [
 pipeline = [
     { name = "duckdb" },
     { name = "httpx" },
-    { name = "numpy" },
     { name = "pypdf" },
-    { name = "pyyaml" },
     { name = "scipy" },
     { name = "typer" },
     { name = "uvicorn" },
@@ -428,7 +428,9 @@ pipeline = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "numpy", specifier = ">=2.1" },
     { name = "pydantic", specifier = ">=2.9" },
+    { name = "pyyaml", specifier = ">=6.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -443,9 +445,7 @@ dev = [
 pipeline = [
     { name = "duckdb", specifier = ">=1.4" },
     { name = "httpx", specifier = ">=0.27" },
-    { name = "numpy", specifier = ">=2.1" },
     { name = "pypdf", specifier = ">=5" },
-    { name = "pyyaml", specifier = ">=6.0" },
     { name = "scipy", specifier = ">=1.14" },
     { name = "typer", specifier = ">=0.15" },
     { name = "uvicorn", specifier = ">=0.32" },

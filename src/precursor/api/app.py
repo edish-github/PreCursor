@@ -12,7 +12,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from precursor.api import decisions, evidence, results, search, signals
+from precursor.api import decisions, evidence, results, search, signals, words
 from precursor.api.store import Store
 
 DEFAULT_RESULTS = Path(__file__).resolve().parents[3] / "data" / "release" / "results.sqlite"
@@ -28,7 +28,8 @@ CODES = {
 
 def create_app(results_file: Path | None = None, decisions_file: Path | None = None) -> FastAPI:
     """Decisions are saved only when a file is given, which the hosted site never does."""
-    store = Store(results_file or Path(os.environ.get("PRECURSOR_RESULTS", DEFAULT_RESULTS)))
+    results_file = results_file or Path(os.environ.get("PRECURSOR_RESULTS", DEFAULT_RESULTS))
+    store = Store(results_file)
     if decisions_file is None and (named := os.environ.get("PRECURSOR_DECISIONS")):
         decisions_file = Path(named)
     app = FastAPI(
@@ -57,6 +58,8 @@ def create_app(results_file: Path | None = None, decisions_file: Path | None = N
         evidence.router(store),
         search.router(store),
         decisions.router(store, decisions_file),
+        words.router(store, results_file.parent / "search"),
+        words.official_router(results_file.parent / "search"),
     ):
         app.include_router(router, prefix="/api/v1")
     return app

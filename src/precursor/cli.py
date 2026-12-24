@@ -20,6 +20,7 @@ from precursor.ledger.build import build_ledger
 from precursor.reader.attack import run_attacks
 from precursor.reader.run import Stage, client_for, fully_read, run_stage
 from precursor.release.build import build_release, results_path
+from precursor.release.search import build_search
 from precursor.runs import record_run
 from precursor.signatures import load_mechanisms
 from precursor.stats.run import run_stats, stats_path
@@ -203,5 +204,8 @@ def release() -> None:
     config = load_config()
     ready = [m for m in load_mechanisms().values() if stats_path(config, m).exists()]
     with record_run(config, "release", mechanisms=[m.id for m in ready]) as run:
-        run["metrics"] = build_release(config, ready)
+        # Separate processes and separate output files, so they can run together.
+        with ThreadPoolExecutor(2) as pool:
+            packed = pool.submit(build_search, config)
+            run["metrics"] = build_release(config, ready) | {"search": packed.result()}
         typer.echo(json.dumps(run["metrics"], indent=1))
