@@ -10,10 +10,21 @@ It reports signals, not defects. Complaints are unverified, and nothing here pro
 
 ## How it works
 
-```
-NHTSA files -> ledger -> filter -> mask -> AI readers -> quote check -> counts
-                                                                         |
-app <- API <- results.sqlite <- dossiers <- links between failures <- statistics
+```mermaid
+flowchart LR
+  N[Official NHTSA files] --> L[Evidence ledger<br/>what was public, and when]
+  L --> F[Word filter<br/>never sees the vehicle]
+  F --> M[Mask vehicle<br/>and private details]
+  M --> A[First AI reader]
+  A --> B[Second AI reader]
+  B -->|disagree| C[Third AI reader]
+  B & C --> Q[Exact-quote check<br/>in code]
+  Q --> S[Statistics<br/>every vehicle, every month]
+  L --> S
+  L --> W[Word test and watchlist<br/>no AI]
+  S --> D[Dossier<br/>evidence for and against]
+  D & W --> R[(Read-only results)]
+  R --> P[API and site]
 ```
 
 1. **Ledger.** Every official file is stored by its hash. One complaint counts once per vehicle, however many component rows it has. Each record carries the date it became public, so past views never use later information.
@@ -74,6 +85,7 @@ uv run ruff check . && uv run mypy
 
 - Tests use real NHTSA records with private fields blanked.
 - The evidence test is compared with SciPy, simulated 10,000 times with no real effect, and recomputed by a second program that shares no code with it.
+- The test assumes complaints in the same month do not arrive in clumps. We measured it on 20 words that describe no failure: monthly counts spread 0.99 to 1.19 times what the test assumes, where 1.0 is exact.
 - The benchmark rules in [benchmark/protocol.md](benchmark/protocol.md) were committed before any case was drawn.
 
 ## Data
