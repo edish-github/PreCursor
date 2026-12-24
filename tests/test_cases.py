@@ -267,7 +267,7 @@ def test_a_visitor_leaving_early_is_not_an_error(api: TestClient) -> None:  # no
     }  # fmt: skip
     asyncio.run(app(scope, gone, send))
     headers = dict(sent[0]["headers"])
-    assert headers[b"cache-control"] == b"public, max-age=300, s-maxage=86400"
+    assert headers[b"cache-control"] == b"public, max-age=300, s-maxage=31536000"
     assert headers[b"x-content-type-options"] == b"nosniff"
     assert b"default-src 'none'" in headers[b"content-security-policy"]
 

@@ -26,6 +26,7 @@ PAGE_POLICY = (
     " img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self';"
     " frame-ancestors 'none'"
 )
+YEAR = 31_536_000  # seconds
 CODES = {
     403: "NOT_ALLOWED",
     404: "NOT_FOUND",
@@ -40,10 +41,10 @@ def _keep_for(path: str) -> str:
     if path.endswith("/decisions"):
         return "no-store"
     if path.startswith("/assets/"):
-        return "public, max-age=31536000, immutable"  # the name changes with the contents
+        return f"public, max-age={YEAR}, immutable"  # the name changes with the contents
     if path.startswith("/api/"):
-        return "public, max-age=300, s-maxage=86400"
-    return "public, max-age=0, s-maxage=86400, must-revalidate"
+        return f"public, max-age=300, s-maxage={YEAR}"
+    return f"public, max-age=0, s-maxage={YEAR}, must-revalidate"
 
 
 class Headers:
