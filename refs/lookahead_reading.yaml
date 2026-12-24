@@ -1,0 +1,18 @@
+# The look-ahead check counts a recall or investigation when it uses the same words. These notes say
+# whether each one is really about the same fault and the same model years.
+# Read on 2026-12-24 by an AI assistant from the official text. Not checked by an engineer.
+# Written after seeing the result, so it explains the number and does not replace it.
+version: 1
+readings:
+  - {pattern: oil-consumption, make: KIA, family: SELTOS, record: 25V099000, same: "yes", why: "Same model years, 2021 to 2023. Wrongly made piston oil rings can damage the engine."}
+  - {pattern: steering-sticks, make: CHRYSLER, family: PACIFICA, record: PE25009, same: "yes", why: "Covers the flagged 2017 model year. NHTSA describes a sticking sensation when steering."}
+  - {pattern: coolant-loss, make: FORD, family: EDGE, record: DP26008, same: "yes", why: "Covers the flagged 2016 to 2018 model years. An owner petition about coolant getting into the engine."}
+  - {pattern: coolant-loss, make: LINCOLN, family: MKC, record: 25V685000, same: "unclear", why: "Same model years, but the leak is from a cracked engine block heater."}
+  - {pattern: engine-fire, make: FORD, family: FUSION, record: 25V685000, same: "unclear", why: "A block heater can short circuit. The complaints were not checked for a block heater."}
+  - {pattern: coolant-loss, make: FORD, family: ESCAPE, record: 25V685000, same: "no", why: "Covers 2020 to 2022. The flag is for 2017 to 2019."}
+  - {pattern: coolant-loss, make: FORD, family: FUSION, record: 25V685000, same: "no", why: "Covers 2019 and 2020. The flag is for 2015 to 2017."}
+  - {pattern: oil-consumption, make: KIA, family: SOUL, record: 25V099000, same: "no", why: "Covers 2021 to 2023. The flag is for 2015."}
+  - {pattern: headlights-out, make: KIA, family: SORENTO, record: 25V006000, same: "no", why: "Covers 2024 and 2025. The flag is for 2016 to 2018."}
+  - {pattern: charging-fire, make: JEEP, family: GRAND CHEROKEE 4XE, record: 25V766000, same: "no", why: "About debris inside the engine, not charging. An earlier battery-fire recall, 24V720000, uses none of the charging words."}
+  - {pattern: cold-stall, make: VOLKSWAGEN, family: TIGUAN, record: 26V587000, same: "no", why: "Covers 2025. The flag is for 2022 to 2024."}
+  - {pattern: transmission-slips, make: FORD, family: RANGER, record: 25V164000, same: "no", why: "Covers 2024. The flag is for 2019 to 2021."}

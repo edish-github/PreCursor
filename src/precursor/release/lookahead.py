@@ -13,8 +13,10 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import yaml
 from numpy.typing import NDArray
 
+from precursor.config import ROOT
 from precursor.stats.panel import Evidence, Floats, Ints
 from precursor.words import Window, as_query
 
@@ -24,6 +26,13 @@ SIZE_GROUPS = 10
 RESAMPLES, SEED = 2_000, 20261224
 
 Flags = NDArray[np.bool_]
+
+
+@dataclass(frozen=True)
+class Search:
+    pattern: str
+    official: list[list[str]]  # words that recalls and investigations use for this failure
+    evidence: Evidence
 
 
 @dataclass(frozen=True)
@@ -44,11 +53,14 @@ class Pairs:
         )  # fmt: skip
 
 
-def look_ahead(
-    window: Window, folder: Path, searches: list[tuple[list[list[str]], Evidence]]
-) -> dict[str, Any]:
-    """`searches` holds each pattern's official words and its evidence."""
-    pairs = _pairs(window, folder, searches)
+def look_ahead(window: Window, folder: Path, searches: list[Search]) -> dict[str, Any] | None:
+    """None when the window has nothing to compare at the chosen month."""
+    look = _month_index(window)
+    if not 0 <= look < window.about["months"]:
+        return None
+    if not any(s.evidence.registered[:, look].any() for s in searches):
+        return None
+    pairs = _pairs(window, folder, searches, look)
     fresh = pairs.only(~pairs.before)
     by_count = _most_reported(fresh)
     return {
@@ -62,33 +74,53 @@ def look_ahead(
         },
         "main": compare(fresh),
         "most_reported": compare(by_count),
+        "read_by_hand": _readings(window, searches, fresh),
         "protocol": "docs/lookahead-protocol.md",
     }
 
 
-def _pairs(window: Window, folder: Path, searches: list[tuple[list[list[str]], Evidence]]) -> Pairs:
-    panel = window.panel
+def _month_index(window: Window) -> int:
     year, month = map(int, AS_OF.split("-"))
-    look = year * 12 + month - 1 - panel.first_month
+    return year * 12 + month - 1 - window.panel.first_month
+
+
+def _readings(window: Window, searches: list[Search], pairs: Pairs) -> list[dict[str, Any]]:
+    """Notes on whether each counted record is about the same fault. Every one must be read."""
+    counted = {
+        (searches[s // SIZE_GROUPS].pattern, *window.families[m])
+        for s, m, keep in zip(pairs.stratum, pairs.model, pairs.flagged & pairs.after, strict=True)
+        if keep
+    }
+    listed = yaml.safe_load((ROOT / "refs" / "lookahead_reading.yaml").read_text())["readings"]
+    read = {(r["pattern"], r["make"], r["family"]) for r in listed}
+    if counted != read:
+        raise ValueError(f"look-ahead notes do not match the result: {sorted(counted ^ read)}")
+    notes: list[dict[str, Any]] = listed
+    return notes
+
+
+def _pairs(window: Window, folder: Path, searches: list[Search], look: int) -> Pairs:
+    panel = window.panel
     size = panel.counts[:, :, : look + 1].sum(axis=(1, 2))
     index = {f: i for i, f in enumerate(window.families)}
-    cohorts = searches[0][1].cohorts
+    cohorts = searches[0].evidence.cohorts
     model_of = np.array([index[(c.make, c.family)] for c in cohorts])
-    models = np.unique(model_of[searches[0][1].registered[:, look]])
+    models = np.unique(model_of[searches[0].evidence.registered[:, look]])
     ranks = np.argsort(np.argsort(size[models], kind="stable"), kind="stable")
     group = ranks * SIZE_GROUPS // models.size
 
     parts = []
     with closing(sqlite3.connect(folder / "official.sqlite")) as con:
         records = _Records(con, index)
-        for n, (words, evidence) in enumerate(searches):
+        for n, search in enumerate(searches):
+            evidence = search.evidence
             hit = np.zeros(len(index), dtype=bool)
             hit[model_of[evidence.corrected[:, : look + 1].any(axis=1)]] = True
             # Single model years do not overlap, so they add up to the model's total.
             single = np.array([c.first_year == c.last_year for c in cohorts])
             reports = np.zeros(len(index), dtype=np.int64)
             np.add.at(reports, model_of[single], evidence.reports[single, look])
-            before, after = records.using(words)
+            before, after = records.using(search.official)
             parts.append(
                 Pairs(models, group + n * SIZE_GROUPS, hit[models], reports[models],
                       before[models], after[models])
