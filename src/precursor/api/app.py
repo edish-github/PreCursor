@@ -48,7 +48,9 @@ def create_app(results_file: Path | None = None, decisions_file: Path | None = N
             # Answers are data. Opened directly in a browser, they can load and run nothing.
             response.headers["Content-Security-Policy"] = POLICY
         if request.method == "GET" and path.startswith("/api/v1") and response.status_code == 200:
-            fresh = "no-store" if path.endswith("/decisions") else "public, max-age=300"
+            # Results only change with a new deployment, which empties the host's shared cache.
+            shared = "public, max-age=300, s-maxage=86400"
+            fresh = "no-store" if path.endswith("/decisions") else shared
             response.headers["Cache-Control"] = fresh
         return response
 
