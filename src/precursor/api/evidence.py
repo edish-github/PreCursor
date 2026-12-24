@@ -11,6 +11,12 @@ from fastapi import APIRouter, HTTPException, Query
 from precursor.api.params import ANY_MONTH, AsOf, Limit, Offset, Outcome
 from precursor.api.store import Store
 
+USED_BY = {
+    "RECALL": "SELECT DISTINCT signal_id FROM event WHERE number = ? ORDER BY 1",
+    "FILING": "SELECT DISTINCT signal_id FROM link WHERE document ->> 'number' = ? ORDER BY 1",
+    "COMPLAINT": """SELECT DISTINCT signal_id FROM decision WHERE complaint_key = ?
+      AND outcome = 'COUNTED' AND signal_id IS NOT NULL ORDER BY 1""",
+}
 NHTSA = "https://api.nhtsa.gov/complaints/odinumber?odinumber={}"
 
 
@@ -62,37 +68,33 @@ def router(store: Store) -> APIRouter:
     def complaint(key: str) -> dict[str, Any]:
         return with_evidence(store, find_complaint(key))
 
+    def find_document(key: str) -> tuple[str, dict[str, Any]]:
+        for kind, table in (("RECALL", "document"), ("FILING", "filing")):
+            if found := store.one(f"SELECT * FROM {table} WHERE number = ?", key):
+                return kind, found
+        return "COMPLAINT", find_complaint(key)
+
     @api.get("/documents/{key}")
     def document(key: str, as_of: AsOf = None) -> dict[str, Any]:
-        """When a complaint or recall became public, its versions, and which signals use it."""
-        recall = store.one("SELECT * FROM document WHERE number = ?", key)
-        if recall:
-            found, kind, digest = recall, "RECALL", recall["text_sha256"]
-            uses = store.rows("SELECT DISTINCT signal_id FROM event WHERE number = ?", key)
-        else:
-            found, kind = find_complaint(key), "COMPLAINT"
-            digest = found["text_sha256"]
-            uses = store.rows(
-                "SELECT DISTINCT signal_id FROM decision WHERE complaint_key = ?"
-                " AND outcome = 'COUNTED' AND signal_id IS NOT NULL", key,
-            )  # fmt: skip
-        if found["visible_from"][:7] > (as_of or ANY_MONTH):
-            raise HTTPException(404, "That document was not public yet.")
+        """When a document became public, its versions, and which signals use it."""
+        kind, found = find_document(key)
+        if (found["visible_from"] or ANY_MONTH)[:7] > (as_of or ANY_MONTH):
+            raise HTTPException(404, "That document was not public yet, as far as we know.")
+        uses = store.rows(USED_BY[kind], key)
         return {
             "id": key,
             "type": kind,
             "visible_from": found["visible_from"],
-            "versions": [{"id": digest, "visible_from": found["visible_from"]}],
+            "versions": [{"id": found["text_sha256"], "visible_from": found["visible_from"]}],
             "used_by": [r["signal_id"] for r in uses],
         }
 
     @api.get("/documents/{key}/versions/{version}")
     def document_version(key: str, version: str) -> dict[str, Any]:
-        recall = store.one("SELECT * FROM document WHERE number = ?", key)
-        found = recall or with_evidence(store, find_complaint(key))
+        kind, found = find_document(key)
         if found["text_sha256"] != version:
             raise HTTPException(404, "That document has no such version.")
-        return found
+        return with_evidence(store, found) if kind == "COMPLAINT" else found
 
     @api.get("/explore")
     def explore(

@@ -26,6 +26,7 @@ from precursor.config import Config
 from precursor.context import PublicEvent, compare_with_peers, known_events, measure_publicity
 from precursor.corpus import by_key, connect, default_masker, mask, matching, scope_params
 from precursor.dossier import SignalFacts, statements
+from precursor.filings import load_filing
 from precursor.ledger.build import build_ledger
 from precursor.masking import redact
 from precursor.quotes import Span
@@ -267,7 +268,10 @@ def test_similar_vehicles_are_counted_for_the_same_years(released: Config) -> No
 
 def test_the_dossier_says_where_a_link_comes_from(api: TestClient) -> None:
     said = [x["text"] for x in get(api, f"/signals/{JEEP}/dossier")["sections"]["AGAINST"]]  # type: ignore[index]
-    assert any(s.startswith("The link to airbag deployment comes from recall 14V047") for s in said)
+    sources = (
+        "The links to airbag deployment, brakes and power steering come from recall 14V438000, "
+    )
+    assert any(s.startswith(sources) for s in said)  # Jeep's own recall, not GM's
     # The one denial in the fixtures, 10480814, is about a Commander. The repeated pair is not.
     assert said[-1].startswith("We also checked for denials, ")
     assert "repeated reports" not in said[-1]
@@ -322,21 +326,52 @@ def test_joined_words_find_the_known_complaint(released: Config) -> None:
     assert "10101116" not in found
 
 
-def test_explanations_come_from_the_stored_recall(released: Config) -> None:
+def test_explanations_come_from_stored_documents(released: Config) -> None:
     with connect(released) as con:
-        links = explained_links(con, MECHANISM.id)
-        assert links
-        assert all(x.document and x.document.visible_from.year == 2014 for x in links)
-        assert explained_links(con, "bench-pe25008") == []
+        links = explained_links(released, con, MECHANISM.id)
+        documents = [x.document for x in links if x.document]
+        assert len(documents) == len(links) > 0
+        assert explained_links(released, con, "bench-pe25008") == []
+    recalls = [d for d in documents if d.kind == "RECALL_RECORD"]
+    assert all(d.visible_from and d.visible_from.year == 2014 for d in recalls)
+    (letter,) = [d for d in documents if d.kind == "PART_573_LETTER"]
+    assert letter.visible_from is None
+    page = load_filing(released, letter.number).pages[(letter.page or 0) - 1]
+    assert page[letter.start : letter.stop] == letter.quote
 
 
-def test_an_altered_explanation_quote_stops_the_build() -> None:
+def test_a_letter_with_no_known_release_date_stays_out_of_past_views(api: TestClient) -> None:
+    def kinds(path: str) -> list[str]:
+        links = get(api, path)["links"]
+        return [x["document"]["kind"] for x in links if x["document"]]  # type: ignore[attr-defined]
+
+    assert "PART_573_LETTER" in kinds(f"/signals/{JEEP}/chain")
+    assert set(kinds(f"/signals/{JEEP}/chain?as_of=2014-12")) == {"RECALL_RECORD"}
+    name = "14V047-PART573-2014-02-07"
+    found = get(api, f"/documents/{name}")
+    cobalt = "key-contact-shutoff--chevrolet-cobalt"
+    assert found["type"] == "FILING"
+    assert found["used_by"] == [cobalt, JEEP]
+    for signal, own in ((cobalt, True), (JEEP, False)):
+        links = get(api, f"/signals/{signal}/chain")["links"]
+        (letter,) = [x["document"] for x in links  # type: ignore[attr-defined]
+                     if x["document"] and x["document"]["kind"] == "PART_573_LETTER"]  # fmt: skip
+        assert letter["covers_vehicle"] is own
+    version = found["versions"][0]["id"]  # type: ignore[index]
+    pages = get(api, f"/documents/{name}/versions/{version}")["pages"]
+    assert "airbags not deploying" in pages[0]  # type: ignore[index]
+    get(api, f"/documents/{name}?as_of=2020-01", 404)
+
+
+def test_an_altered_explanation_quote_stops_the_build(released: Config) -> None:
     con = duckdb.connect()
     con.execute("CREATE TABLE recall(campaign VARCHAR, visible_from DATE, defect VARCHAR,"
                 " consequence VARCHAR)")  # fmt: skip
     con.execute("INSERT INTO recall VALUES ('14V047000', DATE '2014-02-11', 'other', 'words')")
     with pytest.raises(ValueError, match="not in recall"):
-        explained_links(con, MECHANISM.id)
+        explained_links(released, con, MECHANISM.id)
+    with pytest.raises(ValueError, match="0 times"):
+        load_filing(released, "14V047-PART573-2014-02-07").find("airbags will not deploy")
 
 
 # Past views ---------------------------------------------------------------------------------

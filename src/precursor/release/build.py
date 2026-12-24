@@ -20,11 +20,12 @@ import duckdb
 
 from precursor.adapters.nhtsa import SnapshotRegistry
 from precursor.bench import scoreboard
-from precursor.chains import explained_links, load_join, reported_links, reports_both
+from precursor.chains import explained_links, for_vehicle, load_join, reported_links, reports_both
 from precursor.config import Config
 from precursor.context import PublicEvent, compare_with_peers, known_events, measure_publicity
 from precursor.corpus import connect, selected_by_year
 from precursor.dossier import Baseline, SignalFacts, months_between, statements
+from precursor.filings import load_filing
 from precursor.identity import squash
 from precursor.masking import redact
 from precursor.reader.decide import Decision
@@ -56,6 +57,7 @@ def build_release(config: Config, mechanisms: Iterable[Mechanism]) -> dict[str, 
         for mechanism in mechanisms:
             summary[mechanism.id] = _Builder(config, ledger, out, mechanism).run()
         _documents(ledger, out)
+        _filings(config, out)
         _definitions(out)
         _benchmark(config, out)
         _rank(out)
@@ -92,6 +94,7 @@ class _Builder:
         read_for_both = load_details(config, mechanism, Stage.JOINED) if join else {}
         self.joined = [d for d in read_for_both.values() if join and reports_both(d, join)]
         self.recalls = load_matches(ledger, mechanism.id)
+        self.explained = explained_links(config, ledger, mechanism.id)
         self.publicity = known_events(ledger, mechanism.id)
         self.counted = {d.incident_key for d in self.decisions.values() if d.outcome == "COUNTED"}
 
@@ -278,10 +281,7 @@ class _Builder:
         links = reported_links(
             self.mechanism.function, described, self.config.statistics.min_incidents
         )
-        functions = {self.mechanism.function, *(x.target for x in links)}
-        links += [
-            e for e in explained_links(self.ledger, self.mechanism.id) if e.source in functions
-        ]
+        links += for_vehicle(self.explained, {m.campaign for m in matches})
         _insert(
             self.out,
             "link",
@@ -578,6 +578,24 @@ def _documents(ledger: duckdb.DuckDBPyConnection, out: sqlite3.Connection) -> No
         shown = [redact(t or "") for t in texts]
         digest = hashlib.sha256("\n".join(shown).encode()).hexdigest()
         _insert(out, "document", [(number, maker, _day(visible), affected, *shown, digest)])
+
+
+def _filings(config: Config, out: sqlite3.Connection) -> None:
+    """The full text of every other official document a link quotes, page by page."""
+    quoted = {
+        d["number"]
+        for (text,) in out.execute("SELECT document FROM link WHERE document IS NOT NULL")
+        if (d := json.loads(text))["kind"] != "RECALL_RECORD"
+    }
+    for name in sorted(quoted):
+        filing = load_filing(config, name)
+        x = filing.listed
+        pages = json.dumps([redact(p) for p in filing.pages], ensure_ascii=False)
+        row = (
+            name, x.title, x.recall, x.written.isoformat(), _day(x.visible_from), x.url,
+            x.note, pages, x.text_sha256, x.file_sha256,
+        )  # fmt: skip
+        _insert(out, "filing", [row])
 
 
 def _definitions(out: sqlite3.Connection) -> None:

@@ -10,7 +10,7 @@ from typing import Any
 
 JSON_COLUMNS = {
     "includes", "excludes", "scope", "filter", "funnel", "calibration", "codes", "components",
-    "known_when_flagged", "rejected", "complaint_keys", "document", "refs", "result",
+    "known_when_flagged", "rejected", "complaint_keys", "document", "pages", "refs", "result",
 }  # fmt: skip
 FLAGS = {"crash", "fire", "redacted", "denied", "alone", "corrected", "matches"}
 

@@ -129,7 +129,7 @@ def router(store: Store) -> APIRouter:
         shown = []
         for link in links:
             if document := link["document"]:
-                if document["visible_from"][:7] <= until:
+                if (document["visible_from"] or ANY_MONTH)[:7] <= until:
                     shown.append(link)
                 continue
             keys = [k for k in link["complaint_keys"] if k in public]
