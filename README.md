@@ -30,6 +30,8 @@ It reports signals, not defects. Complaints are unverified, and nothing here pro
 | **Hyundai Palisade**, 2021 to 2023: seat belts come undone | 117 | about 6 | January 2024 | NHTSA investigated in August 2024 and the recall came in September 2025 |
 | **Kia Sorento**, 2016 to 2018: headlights go out while driving | 37 | about 3 | September 2023 | Canada recalled it in August 2023. No US recall found in NHTSA's file as of 21 December 2026 |
 
+![Palisade seat belt reports climb to 117 against 6 for an average car, and the evidence passes the level needed in January 2024](docs/images/evidence.png)
+
 We chose the Palisade knowing how it ended, so it tests the method and is not a discovery. Its search words were fixed before they were first run. The recall names the front seats and the second-row window seats. Seven owners report the same failure in the third row. Both cases were prepared with AI help.
 
 ## From a question to a case file
@@ -39,6 +41,8 @@ We chose the Palisade knowing how it ended, so it tests the method and is not a 
 3. **Compare.** See how many reports an average car would have, and go back to any month to see only what was public then.
 4. **Doubt.** Try to prove it wrong. Is it one problem? Just a popular car? One person writing many times? Already recalled? NHTSA's recalls, investigations and makers' notices are searched for you.
 5. **Decide.** Raise it, keep watching or set it aside, and say why. The decision belongs to a person.
+
+![Code matches words and tests every car. The AI reads with the car hidden and code checks its quotes. A person reads the reports before seeing its view, then decides](docs/images/how-it-works.png)
 
 | Compare | Case file |
 |---|---|
@@ -55,6 +59,8 @@ The case file is a link, a PDF or a spreadsheet. The link holds the person's not
 | AI reading | 3 | 3 |
 | NHTSA's own part codes | 3 | 74 |
 | Plain word search | 3 | 54 |
+
+![How many months ahead each method made the car stand out, and how many other models each one flagged](docs/images/past-investigations.png)
 
 All three found as many. The AI reading left far fewer other cars to check. Six cases are a rough picture, not a rate, and the AI may have met some of them in its training.
 
