@@ -10,7 +10,7 @@
 
 The owner of a 2021 Hyundai Palisade sent that to NHTSA, the US road-safety agency, in January 2025 ([complaint 11634742](https://www.nhtsa.gov/complaints?nhtsaId=11634742)). Other Palisade owners had been writing in about the same thing for more than a year. Read alone, each report looks like bad luck.
 
-Precursor searches all 236,021 at once. You describe a problem, it compares every car, and it raises the ones whose owners report it far more than others do. It is made for people who have to answer "is this a real pattern?": safety analysts, reporters, lawyers and owners.
+Precursor searches all 236,021 complaints at once. You describe a problem, it compares every car, and it raises the ones whose owners report it far more than others do. It is made for people who have to answer "is this a real pattern?": safety analysts, reporters, lawyers and owners.
 
 ## Try it in two minutes
 
@@ -83,23 +83,7 @@ The test assumes complaints in the same month don't arrive in clumps. On the twe
 
 ## Under the hood
 
-```mermaid
-flowchart LR
-  N[Official NHTSA files] --> L[Evidence ledger<br/>what was public, and when]
-  L --> F[Word filter<br/>never sees the vehicle]
-  F --> M[Mask vehicle<br/>and private details]
-  M --> A[First AI reader]
-  A --> B[Second AI reader]
-  B -->|disagree| C[Third AI reader]
-  B & C --> Q[Exact-quote check<br/>in code]
-  Q --> S[Statistics<br/>every vehicle, every month]
-  L --> S
-  L --> W[Word test and watchlist<br/>no AI]
-  S --> D[Dossier<br/>evidence for and against]
-  O[Recalls, investigations<br/>and makers' notices] --> R
-  D & W --> R[(Read-only results)]
-  R --> P[API and site]
-```
+The pipeline starts from NHTSA's official files and records when each complaint became public. A word filter that never looks at the vehicle picks the complaints worth reading, and the vehicle and private details are masked. In the test on past investigations, two models must agree before a complaint counts, and a third settles disagreements.
 
 Python and DuckDB build the ledger and run the statistics. Google Gemini reads the complaints. FastAPI serves one read-only results file to a React and WebGL interface.
 
@@ -119,13 +103,13 @@ Build a results file from the official data, then open the site:
 ```
 uv run precursor ingest
 uv run precursor build
-uv run precursor read key-contact-shutoff screen     # then: rejects, second, audit, tie_breaker, detail, joined
+uv run precursor read key-contact-shutoff screen
 uv run precursor stats key-contact-shutoff
 uv run precursor release
 uv run precursor serve      # http://127.0.0.1:8000, API at /api/docs
 ```
 
-Free limits spread the reading over more than one day. Every command can be stopped and run again.
+After `screen`, run the other reading stages the same way: `rejects`, `second`, `audit`, `tie_breaker`, `detail` and `joined`. Free limits spread the reading over more than one day. Every command can be stopped and run again.
 
 To check the code:
 
