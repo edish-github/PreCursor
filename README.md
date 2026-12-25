@@ -1,20 +1,42 @@
 # Precursor
 
-Precursor finds overlooked vehicle-safety problems in public NHTSA complaints and shows an analyst the evidence.
+**Ask what is going wrong in cars, in your own words. See which one stands out in what owners told the government.**
 
-**Try it: [precursor-two.vercel.app](https://precursor-two.vercel.app)**
+**[Open the live site](https://precursor-two.vercel.app)**. No account, nothing to install.
 
-Drivers write to NHTSA in their own words. NHTSA files each complaint by component, so one failure can be spread across several parts of the car, and one component holds many different failures. Precursor searches what owners wrote instead. Ask "headlights go out at night" and it compares every car with complaints since January 2023, names the ones that stand out, and opens the reports behind them.
+![Typing a question makes one car rise out of 236,021 complaints](docs/images/ask.gif)
 
-![Six cars stand out when asked about headlights going out at night](docs/images/ask.jpg)
+> "My grandson was sitting in his booster seat when the seatbelt unlatched! It was a frightening ordeal!"
+>
+> The owner of a 2021 Hyundai Palisade, writing to NHTSA, the US road-safety agency, in January 2025 ([complaint 11634742](https://www.nhtsa.gov/complaints?nhtsaId=11634742))
+
+Owners have sent NHTSA 236,021 complaints that became public since January 2023. Each is filed under a part of the car, so one failure can be spread over several parts, and one part holds many different failures. Read one at a time, each looks like bad luck.
+
+Precursor searches what owners wrote instead. It compares every car, shows the ones that stand out, and takes you from a question to a case file someone else can check. It is made for people who have to answer "is this a real pattern?": safety analysts, reporters, lawyers and owners.
 
 It reports signals, not defects. Complaints are unverified, and nothing here proves a cause.
+
+## See it in two minutes
+
+1. **[Ask about seat belts](https://precursor-two.vercel.app/?q=my+seat+belt+comes+undone+while+driving).** One car rises above the rest. Or type a problem of your own.
+2. **[Open a finished case](https://precursor-two.vercel.app/cases).** Choose the Hyundai Palisade and go through its four steps.
+3. **[Ask how often we're wrong](https://precursor-two.vercel.app/proof).** The misses are on the page, and so are the simpler methods that did as well.
+4. **[See the AI read one report](https://precursor-two.vercel.app/proof/reader).** The left side is what it was given. The right side is what it had to quote.
+
+## What it shows
+
+| | Reported by owners | In an average car | Stands out from | What happened |
+|---|---|---|---|---|
+| **Hyundai Palisade**, 2021 to 2023: seat belts come undone | 117 | about 6 | January 2024 | NHTSA investigated in August 2024 and the recall came in September 2025 |
+| **Kia Sorento**, 2016 to 2018: headlights go out while driving | 37 | about 3 | September 2023 | Canada recalled it in August 2023. No US recall found in NHTSA's file as of 21 December 2026 |
+
+We chose the Palisade knowing how it ended, so it tests the method and is not a discovery. Its search words were fixed before they were first run. The recall names the front seats and the second-row window seats. Seven owners report the same failure in the third row. Both cases were prepared with AI help.
 
 ## From a question to a case file
 
 1. **Ask.** Describe a problem in your own words, or open one already being watched.
-2. **Read.** Go through the owners' reports one at a time. Set aside the ones about something else, and the result is worked out again without them.
-3. **Compare.** See how many reports an average car would have, and go back to any month to see what was public then.
+2. **Read.** Go through the owners' reports. Set aside the ones about something else, and the result is worked out again without them.
+3. **Compare.** See how many reports an average car would have, and go back to any month to see only what was public then.
 4. **Doubt.** Try to prove it wrong. Is it one problem? Just a popular car? One person writing many times? Already recalled? NHTSA's recalls, investigations and makers' notices are searched for you.
 5. **Decide.** Raise it, keep watching or set it aside, and say why. The decision belongs to a person.
 
@@ -22,11 +44,40 @@ It reports signals, not defects. Complaints are unverified, and nothing here pro
 |---|---|
 | ![Thirty-seven reports where three would be usual](docs/images/compare.jpg) | ![The finished case file](docs/images/file.jpg) |
 
-The case file can be shared as a link, a PDF or a spreadsheet. The link holds the person's notes, not the numbers: whoever opens it sees every count worked out again from NHTSA's files. There are no accounts, and cases stay in the browser.
+The case file is a link, a PDF or a spreadsheet. The link holds the person's notes, not the numbers: whoever opens it sees every count worked out again from NHTSA's files. Cases stay in the browser.
 
-**Proof** shows how often the method is wrong, next to a case that ended in a recall. Owners of 2021 to 2023 Hyundai Palisades wrote that seat belts came undone while driving. With words fixed before they were first run, the car stands out from January 2024. NHTSA opened an investigation that August, and the recall followed in September 2025. We chose the case knowing how it ended, so it tests the method and is not a discovery. The recall names the front seats and the second-row window seats. Seven owners report the same failure in the third row.
+## Does it work?
 
-We also drew twelve past NHTSA investigations by lot, with [rules committed before the draw](benchmark/protocol.md), and asked whether the same car would have stood out before each one opened. Daily limits have let the AI finish the first six. With the AI reading, the car stood out in time in three of them. NHTSA's component codes also managed three, and so did a plain word search. The difference is what else they pointed at: 74 other models for the codes, 54 for the words and three for the AI. Six cases are a rough picture, not a rate, and the AI may have met some of them in its training.
+**Twelve past investigations, drawn by lot.** The [rules were committed](benchmark/protocol.md) before the draw. Would the same car have stood out before NHTSA opened each investigation? Free limits have let the AI finish the first six.
+
+| First six cases | Car stood out in time | Other models also flagged |
+|---|---|---|
+| AI reading | 3 | 3 |
+| NHTSA's own part codes | 3 | 74 |
+| Plain word search | 3 | 54 |
+
+All three found as many. The AI reading left far fewer other cars to check. Six cases are a rough picture, not a rate, and the AI may have met some of them in its training.
+
+**27 watched problems, frozen at December 2024 and followed for two years.** Of 83 car and problem pairs that stood out with nothing official on record, 12 were followed by a recall or investigation using the same words: 14%, against 5% for similar vehicles. Picking pairs by raw complaint count did as well, with 10 of 83, and only 3 of our 12 are clearly the same fault. The method was [written down first](docs/lookahead-protocol.md).
+
+**20 words that describe no failure,** such as "Tuesday". One of them made one car stand out. Chance does that, so we show it.
+
+## How AI is used, and where it is not
+
+![What the AI was given, beside what it quoted](docs/images/reader.jpg)
+
+| The AI does | The AI never does |
+|---|---|
+| Says whether a complaint describes the failure | Sees the make, model, year or complaint number |
+| Copies the owner's words that support its answer | Counts, tests, ranks or writes the case file |
+| Lists what else failed in the same complaint | Decides that a defect exists |
+
+- **It speaks second.** On a watched problem, its view of a report appears only after you have given yours, and *Doubt* lists where you differ. It never changes a count. It has read 3,897 of these reports.
+- **Quotes are checked by code.** 4,926 were found letter for letter in the owners' text. 165 were missing or matched more than one place, and were thrown out.
+- **Two models must agree** before a complaint counts in the test on past investigations. A third settles disagreements.
+- **It resists instructions hidden in complaints.** We added four kinds of hostile text to ten real complaints. None of the 40 answers changed.
+- **Private details are removed first.** Phone numbers, emails and VINs are stripped before any model sees the text.
+- **Searches on the site use no AI.** They match words, answer from stored data, and say so.
 
 ## How it works
 
@@ -48,33 +99,31 @@ flowchart LR
   R --> P[API and site]
 ```
 
-1. **Ledger.** Every official file is stored by its hash. One complaint counts once per vehicle, however many component rows it has. Each record carries the date it became public, so past views never use later information.
-2. **AI reading.** A model reads each candidate complaint and answers one question: does it describe this failure? It must quote the owner's exact words.
-3. **Statistics.** Each vehicle is compared with others of the same model year in the same month. A vehicle is flagged only if it still stands out after correcting for every vehicle tested.
-4. **Dossier.** Fixed sentences filled from stored records. Each one links to the complaints, test or recall behind it, and evidence against the signal is listed next to the evidence for it.
+1. **Ledger.** Every official file is stored by its hash. One complaint counts once per vehicle, however many rows it has. Each record carries the date it became public, so past views never use later information. NHTSA adds text to old complaints, so a complaint stays hidden until its last known update.
+2. **AI reading.** A model answers one question about each candidate complaint and must quote the owner's exact words. Every reply is stored, so results can be rebuilt without asking a model again.
+3. **Statistics.** Each vehicle is compared with others of the same model year in the same month, with a sequential test that stays valid when it is looked at every month. A vehicle is flagged only if it still stands out after correcting for every vehicle tested.
+4. **Results.** One read-only file, served by FastAPI to a React and WebGL interface.
 
-## Two tools that need no AI
+## Checks
 
-- **Word test.** Type any failure, such as "headlights go out at night". The site runs the same statistical test on every complaint made public since January 2023 and shows which vehicles stand out, since when, and the complaints behind it. It takes about a tenth of a second.
-- **Watchlist.** 27 failure patterns, fixed before the first run and tested together on the same complaints. Each vehicle is shown with NHTSA recalls and investigations that use the same words.
+- `precursor verify` rebuilds every published number from the stored replies and compares it with the released file.
+- The statistical test is compared with SciPy, simulated 10,000 times with no real effect, and recomputed by a second program that shares no code with it.
+- 170 tests run on real NHTSA records with private fields blanked.
+- Browser tests follow one question to a shared case file, on a desktop and a phone, and check every screen against WCAG 2.2 AA with axe.
 
-Both count words, not confirmed reports, and both say so. As a check, 20 words that describe no failure ("Tuesday", "neighbor") go through the same test. One vehicle was flagged for one of them.
+```
+uv run pytest -n 4
+uv run ruff check . && uv run mypy
+pnpm -C web check
+pnpm -C web test            # needs a results file and Chrome
+```
 
-We also froze the watchlist at December 2024 and followed it for two years. Of 83 flagged pairs with no earlier official action, 12 were followed by a recall or investigation using the same words: 14%, against 5% for similar vehicles. Two cautions belong with that number. Picking vehicles by raw complaint count did as well (10 of 83). Read one by one, only 3 of the 12 are clearly about the same fault. The method and its limits were [written down first](docs/lookahead-protocol.md).
+## Limits
 
-## How AI is used, and where it is not
-
-| The AI does | The AI never does |
-|---|---|
-| Says whether a complaint describes the failure | Sees the make, model, year or complaint number |
-| Copies the words that support its answer | Counts, tests, ranks or writes the dossier |
-| Lists what else failed in the same complaint | Decides that a defect exists |
-
-- **A second opinion, after yours.** For some watched problems an AI has also read the reports, without being told the car. Its view appears only once you have marked a report yourself, and *Doubt* lists the ones where you differ. It never changes a count. In the seat belt example it agreed with our marks, which were also made with AI help, on 124 of 129 reports. It differed on two and gave no usable answer on three.
-- **Two models must agree** before a complaint counts. A third settles disagreements.
-- **Quotes are checked by code.** If the words are not in the complaint, the answer is thrown out.
-- **Private details are removed first.** Phone numbers, emails and VINs never reach a model.
-- **Every reply is stored,** so results can be rebuilt without calling a model again.
+- Complaints are unverified, and publicity makes people write. A car that stands out needs a closer look, nothing more.
+- The search matches words. Someone has to read the reports, which is why reading is the second step.
+- The test assumes complaints in the same month do not arrive in clumps. On 20 words that describe no failure, monthly counts spread 0.99 to 1.19 times what the test assumes, where 1.0 is exact.
+- Six of the twelve past investigations have not been read yet. They are listed as not read.
 
 ## Run it
 
@@ -99,21 +148,6 @@ uv run precursor verify     # rebuilds everything from stored replies and compar
 ```
 
 Reading needs a free `GEMINI_API_KEY` in `.env`. Free limits spread it over more than one day, and every command can be stopped and run again.
-
-## Checks
-
-```
-uv run pytest -n 4
-uv run ruff check . && uv run mypy
-pnpm -C web check
-pnpm -C web test            # needs a results file and Chrome
-```
-
-- Tests use real NHTSA records with private fields blanked.
-- The browser tests follow one question to a shared case file, on a desktop and a phone, and check every screen against WCAG 2.2 AA with axe.
-- The evidence test is compared with SciPy, simulated 10,000 times with no real effect, and recomputed by a second program that shares no code with it.
-- The test assumes complaints in the same month do not arrive in clumps. We measured it on 20 words that describe no failure: monthly counts spread 0.99 to 1.19 times what the test assumes, where 1.0 is exact.
-- The benchmark rules in [benchmark/protocol.md](benchmark/protocol.md) were committed before any case was drawn.
 
 ## Data
 
